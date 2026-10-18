@@ -27,6 +27,17 @@ public class ControllerBlockEntity extends ElevatorInputBlockEntity {
     @Override
     public void update(){
         super.update();
+        this.joinElevator();
+    }
+
+    /**
+     * Joins this controller's elevator, which a controller otherwise does on its first tick.
+     * <p>
+     * Mica: public for the {@code /elevator} commands, which place controllers and then need the
+     * elevator they form within the same tick -- to shape its cabin or fit its doors in one batch of
+     * commands rather than waiting a tick between steps. Does nothing the second time.
+     */
+    public void joinElevator(){
         if(!this.initialized){
             ElevatorGroupCapability.get(this.world).add(this);
             this.getGroup().updateFloorData(this, this.name, this.color);

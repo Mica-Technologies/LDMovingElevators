@@ -144,13 +144,24 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
      * @return the y-level of the landing's controller, or -1
      */
     private int landingWithin(ElevatorGroup group){
+        return landingAt(group, this.pos.getY());
+    }
+
+    /**
+     * Mica: {@link #landingWithin}, for any block at height {@code y} -- the rule the
+     * {@code /elevator} commands use to give a call panel or an indicator the same landing a doorway
+     * beside it would serve.
+     *
+     * @return the y-level of the landing's controller, or -1
+     */
+    public static int landingAt(ElevatorGroup group, int y){
         int best = -1, bestDistance = Integer.MAX_VALUE;
         for(int floor = 0; floor < group.getFloorCount(); floor++){
-            int y = group.getFloorYLevel(floor);
-            int distance = landingDistance(group, y, this.pos.getY());
+            int floorY = group.getFloorYLevel(floor);
+            int distance = landingDistance(group, floorY, y);
             if(distance >= 0 && distance < bestDistance){
                 bestDistance = distance;
-                best = y;
+                best = floorY;
             }
         }
         return best;

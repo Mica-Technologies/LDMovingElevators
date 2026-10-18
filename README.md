@@ -308,28 +308,45 @@ hand. To empty an item and start over, sneak-right-click with it in the air.
 Right-click a door to have it tell you which controller it found and what it is currently waiting
 for, which is the first thing to check if a doorway is not opening.
 
-### Placing Elevator Doors by command
+### Building elevators by command
 
 For whole buildings, or for anything that builds without a player's hand, `/elevator` (also
-`/movingelevators`, permission level 2) places doorways as the complete multi-block, bound to their
-car. A doorway set with `/setblock` or a structure paste is one stray block and does not work.
+`/movingelevators`, permission level 2) builds and configures elevators by command. Parts placed with
+`/setblock` or a structure paste are bare blocks: a doorway missing its other halves, a panel linked
+to nothing, a controller that has not joined its elevator. These commands set all of that up.
 
 ```
-/elevator doors <x> <y> <z> [double|single] [replace]
-/elevator door  <x> <y> <z> [double|single] [north|south|east|west] [replace]
+/elevator install <x> <z> <facing> <y>[:<name>]... [size <w> <d> <h>] [offset <s> <d> <h>] [name <text>] [doors double|single|none] [callpanels] [replace]
+/elevator floors  <x> <z> <facing> <y>[:<name>]... [replace]
+/elevator cabin   <controller> [size <width> <depth> <height>] [offset <side> <depth> <height>]
+/elevator set     <controller> name [text] | speed <n> | sound off|standard|modern | music on|off
+/elevator floor   <controller> name [text] | color <dye>
+/elevator doors   <controller> [double|single] [replace]
+/elevator door    <x> <y> <z> [double|single] [north|south|east|west] [replace]
+/elevator panel   <type> <x> <y> <z> [north|south|east|west] [with <controller>]... [replace]
+/elevator info    <controller>
 ```
 
-- **`doors`** takes any one of an elevator's controllers and fits a doorway at every landing. Each
-  goes one block outside the cabin on the face opposite the controllers, on the row people stand on,
-  centred across the cabin. Landings that already have one are left alone, and landings with
-  something in the way are named and skipped, so it is safe to run again after adding floors.
-- **`door`** places one doorway with its bottom block at the given position. It faces away from the
-  cabin beside it unless given a direction, and binds to that car.
-- **`replace`** clears solid blocks in the way. Blocks with block entities, the elevator's own
-  among them, are never replaced.
+- **`install`** builds a whole elevator in one go: its controllers, name and cabin, a doorway at
+  every landing, and with `callpanels` a call panel on the wall beside each doorway. Parts already
+  there are left alone, so it is safe to re-run, and adding floors is a re-run with the new heights.
+- **`floors`**, **`cabin`**, **`set`** and **`floor`** are its steps, one at a time. `cabin` sets
+  absolute values and checks them against the controller screen's limits before changing anything.
+- **`doors`** fits a doorway at every landing: one block outside the cabin on the face opposite the
+  controllers, on the row people stand on, centred across the cabin. **`door`** places one, facing
+  away from the cabin beside it unless told otherwise.
+- **`panel`** places and links any fixture: `call`, `indicator`, `carpanel`, `bankcarpanel`, `lobby`,
+  `bankindicator`, `display` or `button`. It serves the landing at its own height. Without `with`, it
+  links to the nearest car, or for `lobby` and `bankindicator` to every car with a landing there
+  within `doorLinkRange`. Bank links are checked for conflicting floor names, as the items are.
+- **`info`** reads an elevator back: floors, the fixtures at each, the cabin, where the car is, its
+  settings and service state.
+- **`replace`** clears plain blocks in the way. Blocks with block entities, the elevator's own among
+  them, are never replaced.
 
 Replies to the server console, command blocks and RCON are in English. A dedicated server cannot load
-this mod's language files, so translated replies would otherwise reach them as bare keys.
+this mod's language files, so translated replies would otherwise reach them as bare keys. The full
+reference is on the [documentation site](https://mica-technologies.github.io/LDMovingElevators/reference/commands/).
 
 ---
 

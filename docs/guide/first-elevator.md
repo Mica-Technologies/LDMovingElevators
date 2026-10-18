@@ -16,6 +16,12 @@ back wall — everything in that space travels together.*
 
 Recipes are visible in JEI if you have it installed.
 
+!!! tip "Building many elevators?"
+
+    `/elevator install` builds a whole elevator by command: its controllers, cabin, doorways and call
+    panels. The other `/elevator` commands do each step on its own, and link panels without clicking
+    controllers. See [Commands](../reference/commands.md).
+
 ## Building it
 
 1. **Place the first Elevator Controller** where you want the elevator, at the lowest floor.

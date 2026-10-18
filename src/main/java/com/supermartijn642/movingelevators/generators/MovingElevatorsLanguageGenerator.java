@@ -115,24 +115,86 @@ public class MovingElevatorsLanguageGenerator extends LanguageGenerator {
         this.translation("movingelevators.elevator_door.not_bound", "These doors are not bound to an elevator controller!");
         this.translation("movingelevators.elevator_door.no_room", "Not enough room for the doorway.");
 
-        // The /elevator command
-        this.translation("commands.movingelevators.elevator.usage", "/elevator door <x> <y> <z> [double|single] [north|south|east|west] [replace]  or  /elevator doors <controller x> <y> <z> [double|single] [replace]");
-        this.translation("commands.movingelevators.elevator.unknown_option", "Unknown option '%s': expected double, single, north, south, east, west or replace");
-        this.translation("commands.movingelevators.elevator.door.placed", "Placed a %1$s doorway at %2$s facing %3$s, bound to elevator %4$s, landing y=%5$s");
-        this.translation("commands.movingelevators.elevator.door.placed_unbound", "Placed a %1$s doorway at %2$s facing %3$s. No elevator landing is within %4$s blocks at this height yet; the door binds itself once one is built");
-        this.translation("commands.movingelevators.elevator.door.no_facing", "Cannot tell which way this doorway should face: no cabin stands directly beside it within %s blocks at this height. Give north, south, east or west");
-        this.translation("commands.movingelevators.elevator.door.blocked", "Nothing was placed: %2$s is in the way at %1$s. Clear it, or add 'replace'");
-        this.translation("commands.movingelevators.elevator.door.unloaded", "Nothing was placed: %s is not loaded");
-        this.translation("commands.movingelevators.elevator.doors.facing_given", "'doors' always faces each doorway out of the cabin's front, so it takes no direction");
-        this.translation("commands.movingelevators.elevator.doors.not_controller", "There is no elevator controller at %s");
-        this.translation("commands.movingelevators.elevator.doors.no_group", "The controller at %s has not joined an elevator yet. Controllers join on their first tick, so try again");
-        this.translation("commands.movingelevators.elevator.doors.too_narrow", "The cabin is %s block(s) wide, too narrow for a double doorway. Use 'single'");
-        this.translation("commands.movingelevators.elevator.doors.header", "Elevator %1$s, doorways facing %2$s, %3$s landing(s):");
-        this.translation("commands.movingelevators.elevator.doors.landing_placed", "  Landing y=%1$s: placed at %2$s");
-        this.translation("commands.movingelevators.elevator.doors.landing_exists", "  Landing y=%1$s: already has a doorway at %2$s");
-        this.translation("commands.movingelevators.elevator.doors.landing_blocked", "  Landing y=%1$s: %2$s is in the way at %3$s");
-        this.translation("commands.movingelevators.elevator.doors.landing_unloaded", "  Landing y=%1$s: %2$s is not loaded");
-        this.translation("commands.movingelevators.elevator.doors.summary", "Placed %1$s of %2$s %3$s doorway(s)");
+        // The /elevator command. Read by players' clients as usual, and by the command itself on the
+        // server for senders that cannot translate -- see commands/Replies.
+        String command = "commands.movingelevators.elevator.";
+        this.translation(command + "usage", "/elevator install <x> <z> <facing> <y>[:<name>]... [size <w> <d> <h>] [offset <s> <d> <h>] [name <text>] [doors double|single|none] [callpanels] [replace] | floors <x> <z> <facing> <y>[:<name>]... [replace] | cabin <controller x y z> [size <w> <d> <h>] [offset <s> <d> <h>] | set <controller x y z> name [text]|speed <n>|sound <scheme>|music on|off | floor <controller x y z> name [text]|color <dye> | doors <controller x y z> [double|single] [replace] | door <x y z> [double|single] [<facing>] [replace] | panel <type> <x y z> [<facing>] [with <controller x y z>]... [replace] | info <controller x y z>");
+        this.translation(command + "unknown_option", "Unknown option '%s'. See /help elevator");
+        this.translation(command + "not_a_direction", "'%s' is not a direction: expected north, south, east or west");
+        this.translation(command + "not_controller", "There is no elevator controller at %s");
+        this.translation(command + "no_group", "The controller at %s could not join an elevator");
+        this.translation(command + "blocked", "Nothing was placed: %2$s is in the way at %1$s. Clear it, or add 'replace'");
+        this.translation(command + "unloaded", "Nothing was placed: %s is not loaded");
+        this.translation(command + "name_too_long", "'%1$s' is too long: names are at most %2$s characters, as in the elevator's screen");
+        // door, doors
+        this.translation(command + "door.placed", "Placed a %1$s doorway at %2$s facing %3$s, bound to elevator %4$s, landing y=%5$s");
+        this.translation(command + "door.placed_unbound", "Placed a %1$s doorway at %2$s facing %3$s. No elevator landing is within %4$s blocks at this height yet; the door binds itself once one is built");
+        this.translation(command + "door.no_facing", "Cannot tell which way this doorway should face: no cabin stands directly beside it within %s blocks at this height. Give north, south, east or west");
+        this.translation(command + "doors.facing_given", "'doors' always faces each doorway out of the cabin's front, so it takes no direction");
+        this.translation(command + "doors.too_narrow", "The cabin is %s block(s) wide, too narrow for a double doorway. Use 'single'");
+        this.translation(command + "doors.header", "Elevator %1$s, doorways facing %2$s, %3$s landing(s):");
+        this.translation(command + "doors.landing_placed", "  Landing y=%1$s: placed at %2$s");
+        this.translation(command + "doors.landing_exists", "  Landing y=%1$s: already has a doorway at %2$s");
+        this.translation(command + "doors.landing_blocked", "  Landing y=%1$s: %2$s is in the way at %3$s");
+        this.translation(command + "doors.landing_unloaded", "  Landing y=%1$s: %2$s is not loaded");
+        this.translation(command + "doors.summary", "Placed %1$s of %2$s %3$s doorway(s)");
+        // floors
+        this.translation(command + "floors.header", "Elevator controllers at x=%1$s z=%2$s facing %3$s, %4$s floor(s):");
+        this.translation(command + "floors.placed", "  Floor %s: placed");
+        this.translation(command + "floors.exists", "  Floor %s: already has this elevator's controller");
+        this.translation(command + "floors.other_facing", "  Floor y=%1$s: a controller facing %2$s is already there, which belongs to a different elevator");
+        this.translation(command + "floors.blocked", "  Floor y=%1$s: %2$s is in the way");
+        this.translation(command + "floors.unloaded", "  Floor y=%s: not loaded");
+        this.translation(command + "floors.summary", "Placed %1$s of %2$s controller(s)");
+        this.translation(command + "floors.bad_height", "y=%s is outside the world");
+        // cabin
+        this.translation(command + "cabin.moving", "The car is moving; its cabin can only be reshaped while it stands at a landing");
+        this.translation(command + "cabin.out_of_range", "A %1$s of %2$s is out of range: it can be %3$s to %4$s. Nothing was changed");
+        this.translation(command + "cabin.report", "Cabin: %1$s wide, %2$s deep, %3$s tall; side offset %4$s, depth offset %5$s, height offset %6$s");
+        this.translation(command + "cabin.footprint", "  At the lowest landing (y=%6$s) it covers x %1$s to %3$s, z %2$s to %4$s, with its floor on y=%5$s");
+        this.translation(command + "cabin.limits", "  Limits: width and depth 1 to %1$s, height 1 to %2$s, side offset %3$s to %4$s, depth offset 0 to %5$s, height offset %6$s to %7$s");
+        // set
+        this.translation(command + "set.unknown_setting", "Unknown setting '%s': expected name, speed, sound or music");
+        this.translation(command + "set.name", "Elevator renamed: now %s");
+        this.translation(command + "set.name_cleared", "Elevator %s no longer has a name");
+        this.translation(command + "set.speed", "Elevator %1$s now travels at %2$s blocks per tick");
+        this.translation(command + "set.sound", "Elevator %1$s sounds: %2$s");
+        this.translation(command + "set.unknown_sound", "Unknown sound scheme '%1$s': expected %2$s");
+        this.translation(command + "set.music", "Elevator %1$s cabin music: %2$s");
+        // floor
+        this.translation(command + "floor.unknown_setting", "Unknown floor setting '%s': expected name or color");
+        this.translation(command + "floor.name", "Elevator %1$s, floor now %2$s");
+        this.translation(command + "floor.color", "Elevator %1$s, floor %2$s now labelled in %3$s");
+        this.translation(command + "floor.unknown_color", "Unknown color '%1$s': expected one of %2$s");
+        // panel
+        this.translation(command + "panel.unknown_type", "Unknown panel type '%1$s': expected one of %2$s");
+        this.translation(command + "panel.placed", "Placed %1$s at %2$s facing %3$s, serving %4$s");
+        this.translation(command + "panel.rebound", "Rebound %1$s at %2$s, facing %3$s, to serve %4$s");
+        this.translation(command + "panel.no_landing", "No elevator has a landing within %1$s blocks of here at y=%2$s. Add 'with <controller x y z>'");
+        this.translation(command + "panel.no_bank", "No elevator has a landing within %1$s blocks of here at y=%2$s. Add 'with <controller x y z>' for each elevator of the bank");
+        this.translation(command + "panel.one_elevator", "A %s serves one elevator: give 'with' once");
+        this.translation(command + "panel.not_at_landing", "Elevator %1$s has no landing at y=%2$s, so a panel here would have no floor to serve");
+        this.translation(command + "panel.misaligned", "Elevator %1$s cannot share a bank with the others: %2$s");
+        this.translation(command + "panel.no_facing", "Cannot tell which way this should face. Give north, south, east or west");
+        this.translation(command + "panel.no_wall", "Nothing to hang it on: a panel facing %2$s needs a solid block at %1$s");
+        this.translation(command + "panel.no_walls", "Nothing to hang it on: no solid block stands beside %s");
+        this.translation(command + "panel.several_walls", "There are walls on several sides of %1$s. Give the way the panel should face: %2$s");
+        // info
+        this.translation(command + "info.header", "Elevator %1$s, %2$s floor(s):");
+        this.translation(command + "info.floor", "  Floor %1$s: %2$s doorway(s), %3$s call panel(s), %4$s other fixture(s)");
+        this.translation(command + "info.stray", "  Not at any landing: %1$s doorway(s), %2$s other fixture(s)");
+        this.translation(command + "info.bank", "  Bank fixtures listing this elevator: %1$s lobby panel(s), %2$s bank indicator(s)");
+        this.translation(command + "info.car_parked", "  Car: standing at %s");
+        this.translation(command + "info.car_nowhere", "  Car: not standing at any landing");
+        this.translation(command + "info.car_moving", "  Car: moving %2$s, at y=%1$s");
+        this.translation(command + "info.settings", "  Speed %1$s blocks per tick, sounds %2$s, cabin music %3$s");
+        this.translation(command + "info.service", "  Service: %1$s%2$s");
+        this.translation(command + "info.loaded_only", "  Fixtures are counted in loaded chunks only");
+        // install
+        this.translation(command + "install.callpanels_without_doors", "'callpanels' hangs each call panel beside a doorway, so it needs doors");
+        this.translation(command + "install.no_elevator", "No controllers could be placed, so there is no elevator to finish");
+        this.translation(command + "install.no_call_panel", "  Floor %s: no call panel, as there is no wall beside the doorway to hang one on");
+        this.translation(command + "install.done", "Installed elevator %s");
         this.translation("movingelevators.floor_select.door_open", "Open doors");
         this.translation("movingelevators.floor_select.door_close", "Close doors");
 

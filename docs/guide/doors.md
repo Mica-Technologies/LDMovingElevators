@@ -54,7 +54,8 @@ doorway could end up bound to the car next door and open for the wrong one.
     `/elevator doors <x> <y> <z>`, given any of an elevator's controllers, fits a doorway at every
     landing, centred on the cabin's front and bound to that car. `/elevator door` places a single one
     wherever you point it. Both build the full multi-block, which `/setblock` and structure pastes do
-    not. See [Commands](../reference/commands.md).
+    not. `/elevator install` builds a whole elevator, doorways included, in one command. See
+    [Commands](../reference/commands.md).
 
 !!! failure "Not enough room for the doorway"
 

@@ -25,14 +25,25 @@ Based on upstream **Moving Elevators 1.4.12**.
 
 ### Added
 
-- **`/elevator`, for installing doorways by command.** `/elevator doors <controller>` fits a
-  doorway at every landing of an elevator, one block outside the cabin's front and centred across
-  it. `/elevator door <x y z>` places one wherever it is pointed, facing away from the cabin beside
-  it. Both place the whole multi-block and bind it to its car, which `/setblock`, structure pastes
-  and automated builders cannot do: they set one stray block that never works. Landings that
-  already have a doorway are left alone, and anything in the way is named rather than overwritten
-  unless `replace` is given. Replies to the console and command blocks are in English rather than
-  bare translation keys, since a dedicated server cannot read this mod's language files.
+- **`/elevator`, for building and configuring elevators by command.** `/setblock`, structure pastes
+  and automated builders place bare blocks: a doorway without its other halves, a panel linked to
+  nothing, a controller that has not joined its elevator. They look right and do nothing. This
+  command sets all of that up.
+  - `install` builds a whole elevator in one go: controllers and floor names, its name, the cabin's
+    size and offsets, a doorway at every landing, and optionally a call panel beside each doorway.
+  - `floors`, `cabin`, `set` and `floor` are its steps one at a time. `cabin` sets absolute values,
+    checked against the controller screen's limits before anything changes.
+  - `doors` fits every landing's doorway, one block outside the cabin's front and centred across it.
+    `door` places one anywhere, facing away from the cabin beside it.
+  - `panel` places and links any of the eight fixtures, by the landing at its own height. It checks
+    a bank's cars against each other as the items do.
+  - `info` reads an elevator back: its floors and the fixtures at each, its cabin, where the car is,
+    and its settings and service state.
+
+  Everything already in place is reported and left alone, so each command is safe to re-run.
+  Anything in the way is named rather than overwritten unless `replace` is given. Replies to the
+  console and command blocks are in English rather than bare translation keys, since a dedicated
+  server cannot read this mod's language files.
 
 - **A documentation site**, published to GitHub Pages from `docs/` by
   `deploy-wiki-pages-main.yml`. MkDocs Material, mirroring the sibling MCMCP setup so the two read

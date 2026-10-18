@@ -121,7 +121,7 @@ public class MultiControllerBlockItem extends BaseBlockItem {
      * Only ever fills a blank. An elevator someone has called "Freight" keeps that, and a letter
      * already used in this bank is skipped rather than duplicated.
      */
-    private static void letterIfUnnamed(World level, List<BankLobbyPanelBlockEntity.Binding> bindings, BlockPos controllerPos, EnumFacing controllerFacing){
+    public static void letterIfUnnamed(World level, List<BankLobbyPanelBlockEntity.Binding> bindings, BlockPos controllerPos, EnumFacing controllerFacing){
         ElevatorGroupCapability capability = ElevatorGroupCapability.get(level);
         if(capability == null)
             return;
@@ -151,7 +151,7 @@ public class MultiControllerBlockItem extends BaseBlockItem {
      * -- or when its group has not formed yet, since an elevator that cannot be inspected should not
      * be refused on suspicion.
      */
-    private static String describeMisalignment(World level, List<BankLobbyPanelBlockEntity.Binding> bindings, BlockPos controllerPos, EnumFacing controllerFacing){
+    public static String describeMisalignment(World level, List<BankLobbyPanelBlockEntity.Binding> bindings, BlockPos controllerPos, EnumFacing controllerFacing){
         ElevatorGroupCapability capability = ElevatorGroupCapability.get(level);
         if(capability == null)
             return null;

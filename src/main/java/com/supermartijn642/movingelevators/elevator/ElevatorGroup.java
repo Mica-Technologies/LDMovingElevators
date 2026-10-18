@@ -1901,7 +1901,31 @@ public class ElevatorGroup {
     }
 
     public boolean canIncreaseCageSideOffset(){
-        return !this.isMoving() && this.cageSideOffset < 2 + (this.facing == EnumFacing.NORTH || this.facing == EnumFacing.WEST ? (this.getCageWidth() - 1) / 2 : (int)Math.ceil((this.getCageWidth() - 1) / 2f));
+        return !this.isMoving() && this.cageSideOffset < this.getMaxCageSideOffset();
+    }
+
+    /**
+     * Mica: the limits the side offset may be stepped to, for the current width. Pulled out of the
+     * can-step checks so the /elevator command can validate a target against the same bounds the
+     * screen's buttons are held to.
+     */
+    public int getMaxCageSideOffset(){
+        return this.getMaxCageSideOffset(this.getCageWidth());
+    }
+
+    /** @see #getMaxCageSideOffset() */
+    public int getMinCageSideOffset(){
+        return this.getMinCageSideOffset(this.getCageWidth());
+    }
+
+    /** The limit for a cabin {@code width} wide, which is how a width and an offset are validated together. */
+    public int getMaxCageSideOffset(int width){
+        return 2 + (this.facing == EnumFacing.NORTH || this.facing == EnumFacing.WEST ? (width - 1) / 2 : (int)Math.ceil((width - 1) / 2f));
+    }
+
+    /** @see #getMaxCageSideOffset(int) */
+    public int getMinCageSideOffset(int width){
+        return -2 - (this.facing == EnumFacing.NORTH || this.facing == EnumFacing.WEST ? (int)Math.ceil((width - 1) / 2f) : (width - 1) / 2);
     }
 
     public void increaseCageSideOffset(){
@@ -1913,7 +1937,7 @@ public class ElevatorGroup {
     }
 
     public boolean canDecreaseCageSideOffset(){
-        return !this.isMoving() && this.cageSideOffset > -2 - (this.facing == EnumFacing.NORTH || this.facing == EnumFacing.WEST ? (int)Math.ceil((this.getCageWidth() - 1) / 2f) : (this.getCageWidth() - 1) / 2);
+        return !this.isMoving() && this.cageSideOffset > this.getMinCageSideOffset();
     }
 
     public void decreaseCageSideOffset(){
@@ -1929,8 +1953,11 @@ public class ElevatorGroup {
     }
 
     public boolean canIncreaseCageDepthOffset(){
-        return !this.isMoving() && this.cageDepthOffset < 2;
+        return !this.isMoving() && this.cageDepthOffset < MAX_CAGE_DEPTH_OFFSET;
     }
+
+    /** Mica: how far the cabin may be pushed away from its controllers, in blocks. Never less than 0. */
+    public static final int MAX_CAGE_DEPTH_OFFSET = 2;
 
     public void increaseCageDepthOffset(){
         if(this.canIncreaseCageDepthOffset()){
@@ -1957,7 +1984,18 @@ public class ElevatorGroup {
     }
 
     public boolean canIncreaseCageHeightOffset(){
-        return !this.isMoving() && this.cageHeightOffset < 3;
+        return !this.isMoving() && this.cageHeightOffset < MAX_CAGE_HEIGHT_OFFSET;
+    }
+
+    /**
+     * Mica: how far above its controller the cabin floor may sit. The lower limit depends on the
+     * cabin's height; see {@link #getMinCageHeightOffset()}.
+     */
+    public static final int MAX_CAGE_HEIGHT_OFFSET = 3;
+
+    /** The cabin may hang down by no more than its own height: at the limit its top row is just under the controller. */
+    public int getMinCageHeightOffset(){
+        return -this.cageSizeY;
     }
 
     public void increaseCageHeightOffset(){
@@ -1969,7 +2007,7 @@ public class ElevatorGroup {
     }
 
     public boolean canDecreaseCageHeightOffset(){
-        return !this.isMoving() && this.cageHeightOffset > -this.cageSizeY;
+        return !this.isMoving() && this.cageHeightOffset > this.getMinCageHeightOffset();
     }
 
     public void decreaseCageHeightOffset(){
