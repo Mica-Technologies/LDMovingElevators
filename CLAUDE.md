@@ -131,6 +131,9 @@ packets/                    client->server actions (one class per button, largel
                             reach and null-group checks — a new one must too. The car panel's
                             deliberately don't: it rides inside the cabin, where its position is not
                             a world position
+commands/                   /elevator: installs doorways by command as whole, bound multi-blocks.
+                            Replies to non-player senders are formatted in English server-side --
+                            a dedicated server cannot load this mod's JSON lang files
 generators/                 data generators; output is committed under src/generated/resources
 core/CoreMod.java           FML coremod plugin — registers the mixin config
 mixin/                      LevelChunkMixin (common), LevelRendererMixin +
