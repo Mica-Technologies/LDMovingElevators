@@ -49,7 +49,10 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
     private static int adoptRange(){
         return MovingElevatorsConfig.doorLinkRange.get();
     }
-    /** Only retried periodically: an unbound door is looking for something that may not exist yet. */
+    /**
+     * Ticks between chances to re-check the binding. A door only takes one when the elevators around
+     * it may have changed since it last checked; see {@link #adoptionMayHaveChanged}.
+     */
     private static final int ADOPT_INTERVAL = 40;
 
     /** World time of the last open/close request this door acted on, so it reacts once per press. */
@@ -80,10 +83,11 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
      * Mica: power is otherwise only re-read when a neighbour of the doorway changes (see
      * {@link ElevatorDoorBlockBase#neighborChanged}). This catches whatever changes power without a
      * neighbour update -- world edits, structure pastes, other mods' silent block sets -- at a cost
-     * of one doorway read per doorway every two seconds instead of every cell re-reading the whole
-     * doorway every tick.
+     * of one doorway read per doorway every ten seconds instead of every cell re-reading the whole
+     * doorway every tick. It was two seconds, which across a city's doorways was still 2% of the
+     * server tick, for a case that neighbour updates already cover nearly always.
      */
-    private static final int POWER_REFRESH_INTERVAL = 40;
+    private static final int POWER_REFRESH_INTERVAL = 200;
 
     /**
      * Server only, never saved: the doorway's cached redstone power, whether it needs re-reading, and
@@ -228,14 +232,20 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
         // a district of doors loaded together does not run the whole check on one tick in forty. An
         // unbound door still looks on its very first tick, since that is a door somebody has just
         // placed and is waiting to see work.
+        // Mica: and only when the answer could have changed since this door last asked. Asking every
+        // forty ticks regardless, of every elevator in the dimension, cost an eighth of the server
+        // tick on a city with a few hundred doorways and elevators -- to re-confirm, almost always,
+        // the answer it already had.
         ElevatorGroup group = this.resolveLanding();
         boolean firstLook = group == null && !this.adoptTried;
-        if(firstLook || (this.world.getTotalWorldTime() + this.phase(ADOPT_INTERVAL)) % ADOPT_INTERVAL == 0){
+        if(firstLook || ((this.world.getTotalWorldTime() + this.phase(ADOPT_INTERVAL)) % ADOPT_INTERVAL == 0
+            && this.adoptionMayHaveChanged(group))){
             this.adoptTried = true;
             if(group == null || this.boundToFartherCabin(group)){
                 this.adoptNearestLanding();
                 group = this.resolveLanding();
             }
+            this.adoptionChecked(group);
         }
 
         int floorLevel = this.landingFloorLevel;
@@ -353,7 +363,7 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
      * floors or cabin height do, and each of those bumps something checked here.
      */
     private ElevatorGroup resolveLanding(){
-        ElevatorGroupCapability capability = ElevatorGroupCapability.get(this.world);
+        ElevatorGroupCapability capability = this.capability();
         int groupsVersion = capability == null ? -1 : capability.getVersion();
         if(capability == this.landingCapability && groupsVersion == this.landingGroupsVersion
             && this.controllerPos == this.landingControllerPos && this.getControllerFacing() == this.landingControllerFacing
@@ -370,6 +380,51 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
         this.landingFloorIndex = group == null ? -1 : group.getFloorNumber(this.landingFloorLevel);
         return group;
     }
+
+    /**
+     * The world's elevator groups. Mica: held rather than fetched every tick, since the lookup goes
+     * through Forge's capability dispatcher and was 2% of the server tick across a city's doors on
+     * its own. A world's capability is attached when the world is built and never replaced, so it
+     * only has to be fetched again if this entity is handed a different world.
+     */
+    private ElevatorGroupCapability capability(){
+        if(this.capabilityWorld != this.world){
+            this.capabilityWorld = this.world;
+            this.capability = ElevatorGroupCapability.get(this.world);
+        }
+        return this.capability;
+    }
+
+    /** Server only, never saved: the world {@link #capability()} last fetched from, and its answer. */
+    private net.minecraft.world.World capabilityWorld;
+    private ElevatorGroupCapability capability;
+
+    /**
+     * Whether anything the choice of nearest cabin depends on has changed since this door last made
+     * it: an elevator added, removed, re-floored, resized or offset anywhere in the dimension, the
+     * door's binding changed by something other than the check itself, or the link range configured
+     * differently. Always true for a door that has not checked yet, so a freshly loaded door still
+     * checks once.
+     */
+    private boolean adoptionMayHaveChanged(ElevatorGroup group){
+        ElevatorGroupCapability capability = this.capability();
+        return !this.adoptChecked || group != this.adoptCheckedGroup || adoptRange() != this.adoptCheckedRange
+            || (capability == null ? -1 : capability.getGeometryVersion()) != this.adoptCheckedGeometry;
+    }
+
+    /** Records what {@link #adoptionMayHaveChanged} compares against. */
+    private void adoptionChecked(ElevatorGroup group){
+        ElevatorGroupCapability capability = this.capability();
+        this.adoptChecked = true;
+        this.adoptCheckedGroup = group;
+        this.adoptCheckedRange = adoptRange();
+        this.adoptCheckedGeometry = capability == null ? -1 : capability.getGeometryVersion();
+    }
+
+    /** Server only, never saved: what the binding was last checked against. */
+    private boolean adoptChecked;
+    private ElevatorGroup adoptCheckedGroup;
+    private int adoptCheckedRange, adoptCheckedGeometry;
 
     /** Server only, never saved: what {@link #resolveLanding()} last worked out, and from what. */
     private ElevatorGroupCapability landingCapability;
@@ -416,8 +471,8 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
      * removes the need to bind the item before placing it, and with it a whole failure mode: a door
      * whose binding did not survive placement looks identical to a working one and never moves.
      * <p>
-     * Cheap despite appearances: it walks the world's elevator groups, of which there are a handful,
-     * rather than scanning blocks.
+     * Cheap despite appearances: it walks only the elevator groups near this door, found through the
+     * capability's per-chunk index, rather than scanning blocks.
      */
     private void adoptNearestLanding(){
         Candidate best = this.nearestLanding();
@@ -452,14 +507,15 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
     }
 
     private Candidate nearestLanding(){
-        ElevatorGroupCapability capability = ElevatorGroupCapability.get(this.world);
+        ElevatorGroupCapability capability = this.capability();
         if(capability == null)
             return null;
 
         ElevatorGroup best = null;
         int bestY = 0, bestDistance = Integer.MAX_VALUE, bestDrop = Integer.MAX_VALUE;
         int range = adoptRange();
-        for(ElevatorGroup group : capability.getGroups()){
+        // Mica: only the elevators that could be in range, rather than every one in the dimension.
+        for(ElevatorGroup group : capability.getGroupsNear(this.pos.getX(), this.pos.getZ(), range)){
             if(group.getFloorCount() == 0)
                 continue;
             // Measured from the cabin's mouth rather than from the controller behind it. A doorway

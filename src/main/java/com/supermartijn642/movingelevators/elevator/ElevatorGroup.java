@@ -1808,7 +1808,7 @@ public class ElevatorGroup {
         this.callDirections.remove(this.floors.get(floor));
         int removedY = this.floors.get(floor);
         this.floors.remove(floor);
-        this.layoutVersion++;
+        this.layoutChanged();
         this.floorData.remove(floor);
         // The cabin was on its way here. stopElevator looks the floor up by y and indexes floorData
         // with the result, so leaving targetY pointing at a floor that no longer exists crashes the
@@ -1848,7 +1848,7 @@ public class ElevatorGroup {
             this.floors.add(y);
             this.floorData.add(floorData);
         }
-        this.layoutVersion++;
+        this.layoutChanged();
         this.shouldBeSynced = true;
     }
 
@@ -1907,6 +1907,7 @@ public class ElevatorGroup {
     public void increaseCageSideOffset(){
         if(this.canIncreaseCageSideOffset()){
             this.cageSideOffset++;
+            this.footprintChanged();
             this.shouldBeSynced = true;
         }
     }
@@ -1918,6 +1919,7 @@ public class ElevatorGroup {
     public void decreaseCageSideOffset(){
         if(this.canDecreaseCageSideOffset()){
             this.cageSideOffset--;
+            this.footprintChanged();
             this.shouldBeSynced = true;
         }
     }
@@ -1933,6 +1935,7 @@ public class ElevatorGroup {
     public void increaseCageDepthOffset(){
         if(this.canIncreaseCageDepthOffset()){
             this.cageDepthOffset++;
+            this.footprintChanged();
             this.shouldBeSynced = true;
         }
     }
@@ -1944,6 +1947,7 @@ public class ElevatorGroup {
     public void decreaseCageDepthOffset(){
         if(this.canDecreaseCageDepthOffset()){
             this.cageDepthOffset--;
+            this.footprintChanged();
             this.shouldBeSynced = true;
         }
     }
@@ -1959,7 +1963,7 @@ public class ElevatorGroup {
     public void increaseCageHeightOffset(){
         if(this.canIncreaseCageHeightOffset()){
             this.cageHeightOffset++;
-            this.layoutVersion++;
+            this.layoutChanged();
             this.shouldBeSynced = true;
         }
     }
@@ -1971,7 +1975,7 @@ public class ElevatorGroup {
     public void decreaseCageHeightOffset(){
         if(this.canDecreaseCageHeightOffset()){
             this.cageHeightOffset--;
-            this.layoutVersion++;
+            this.layoutChanged();
             this.shouldBeSynced = true;
         }
     }
@@ -1990,6 +1994,7 @@ public class ElevatorGroup {
                 this.cageSizeZ++;
             else
                 this.cageSizeX++;
+            this.footprintChanged();
             this.shouldBeSynced = true;
         }
     }
@@ -2008,6 +2013,7 @@ public class ElevatorGroup {
                 this.cageSideOffset = 2 + (this.facing == EnumFacing.NORTH || this.facing == EnumFacing.WEST ? (this.getCageWidth() - 1) / 2 : (int)Math.ceil((this.getCageWidth() - 1) / 2f));
             else if(this.cageSideOffset < -2 - (this.facing == EnumFacing.NORTH || this.facing == EnumFacing.WEST ? (int)Math.ceil((this.getCageWidth() - 1) / 2f) : (this.getCageWidth() - 1) / 2))
                 this.cageSideOffset = -2 - (this.facing == EnumFacing.NORTH || this.facing == EnumFacing.WEST ? (int)Math.ceil((this.getCageWidth() - 1) / 2f) : (this.getCageWidth() - 1) / 2);
+            this.footprintChanged();
             this.shouldBeSynced = true;
         }
     }
@@ -2026,6 +2032,7 @@ public class ElevatorGroup {
                 this.cageSizeX++;
             else
                 this.cageSizeZ++;
+            this.footprintChanged();
             this.shouldBeSynced = true;
         }
     }
@@ -2040,6 +2047,7 @@ public class ElevatorGroup {
                 this.cageSizeX--;
             else
                 this.cageSizeZ--;
+            this.footprintChanged();
             this.shouldBeSynced = true;
         }
     }
@@ -2055,7 +2063,7 @@ public class ElevatorGroup {
     public void increaseCageHeight(){
         if(!this.isMoving && this.canIncreaseCageHeight()){
             this.cageSizeY++;
-            this.layoutVersion++;
+            this.layoutChanged();
             this.shouldBeSynced = true;
         }
     }
@@ -2069,7 +2077,7 @@ public class ElevatorGroup {
             this.cageSizeY--;
             if(this.cageHeightOffset < -this.cageSizeY)
                 this.cageHeightOffset = -this.cageSizeY;
-            this.layoutVersion++;
+            this.layoutChanged();
             this.shouldBeSynced = true;
         }
     }
@@ -2527,6 +2535,24 @@ public class ElevatorGroup {
     /** @see #layoutVersion */
     public int getLayoutVersion(){
         return this.layoutVersion;
+    }
+
+    /** The floors or the cabin's height changed: see {@link #layoutVersion}, and {@link #footprintChanged()}. */
+    private void layoutChanged(){
+        this.layoutVersion++;
+        this.footprintChanged();
+    }
+
+    /**
+     * Mica: something a door's choice of nearest cabin depends on changed -- the floors, or the
+     * cabin's size or offsets. Width, depth and the side and depth offsets do not touch
+     * {@link #layoutVersion}, since no landing moves vertically, but they do move the cabin
+     * sideways, so they still come through here. See {@link ElevatorGroupCapability#getGeometryVersion()}.
+     */
+    private void footprintChanged(){
+        ElevatorGroupCapability capability = ElevatorGroupCapability.get(this.level);
+        if(capability != null)
+            capability.geometryChanged();
     }
 
     public int getCabinFloorNumber(){

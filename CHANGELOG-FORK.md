@@ -266,6 +266,15 @@ Based on upstream **Moving Elevators 1.4.12**.
 
 ### Fixed
 
+- **Elevator doors no longer cost a large share of the server tick.** Every door asked every two
+  seconds whether a nearer cabin than its own existed, and answered it by measuring against every
+  elevator in the dimension, so the cost grew with doors times elevators. On a city-sized server
+  that was about an eighth of the tick. A door now asks only when an elevator has been added,
+  removed, re-floored, resized or offset since it last asked, or its own binding has changed, and
+  looks only at the elevators near it. The world's elevator list is no longer looked up through
+  Forge on every tick of every door, and the safety re-read of a doorway's redstone power, a
+  fallback for changes that send no block update, now runs every ten seconds rather than two.
+
 - **Players and other entities are visible again.** 2026.10.04's culling of moving cabins built
   its own view frustum, which in 1.12.2 overwrites the one the game shares, and it did so with the
   camera offset applied. Every entity was then culled against a frustum displaced from the view,

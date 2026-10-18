@@ -32,6 +32,7 @@ import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -153,6 +154,66 @@ public class ElevatorGroupCapability {
     public int getVersion(){
         return this.version;
     }
+
+    /**
+     * Mica: bumped whenever a group comes or goes, or any group's floors or cabin footprint change --
+     * everything a door's choice of nearest cabin depends on. Doors used to re-ask that question
+     * every two seconds against every elevator in the dimension, which on a city-sized server was an
+     * eighth of the tick; now they ask only when this has moved since they last did.
+     */
+    private int geometryVersion;
+
+    /** @see #geometryVersion */
+    public int getGeometryVersion(){
+        return this.geometryVersion;
+    }
+
+    /** @see #geometryVersion */
+    void geometryChanged(){
+        this.geometryVersion++;    }
+
+    /**
+     * How far, in blocks along either axis, the furthest cell of any cabin stands from its
+     * controller's column, as of {@link #cabinReachVersion}. Measured from the groups as they are
+     * rather than derived from the config's size limits, which can be lowered under cabins already
+     * built larger.
+     */
+    private int cabinReach, cabinReachVersion = -1;
+
+    private int cabinReach(){
+        if(this.cabinReachVersion != this.geometryVersion){
+            int reach = 0;
+            for(ElevatorGroup group : this.groups.values()){
+                BlockPos anchor = group.getCageAnchorBlockPos(0);
+                reach = Math.max(reach, Math.max(
+                    Math.max(Math.abs(anchor.getX() - group.x), Math.abs(anchor.getX() + group.getCageSizeX() - 1 - group.x)),
+                    Math.max(Math.abs(anchor.getZ() - group.z), Math.abs(anchor.getZ() + group.getCageSizeZ() - 1 - group.z))));
+            }
+            this.cabinReach = reach;
+            this.cabinReachVersion = this.geometryVersion;
+        }
+        return this.cabinReach;
+    }
+
+    /**
+     * Mica: every group whose cabin might stand within {@code range} blocks of the column at
+     * {@code (x, z)}, found through the per-chunk index rather than by walking every group in the
+     * dimension. May include groups that turn out to be further away; never leaves out one that is
+     * not.
+     */
+    public Collection<ElevatorGroup> getGroupsNear(int x, int z, int range){
+        int radius = range + this.cabinReach();
+        int minChunkX = (x - radius) >> 4, maxChunkX = (x + radius) >> 4;
+        int minChunkZ = (z - radius) >> 4, maxChunkZ = (z + radius) >> 4;
+        // An area wider than there are groups is cheaper to answer by walking the groups.
+        if((long)(maxChunkX - minChunkX + 1) * (maxChunkZ - minChunkZ + 1) >= this.groups.size())
+            return this.groups.values();
+        List<ElevatorGroup> near = new ArrayList<>();
+        for(int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++)
+            for(int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++)
+                near.addAll(this.groupsPerChunk.get(new ChunkPos(chunkX, chunkZ)));
+        return near;
+    }
     @SuppressWarnings("UnstableApiUsage")
     private final Multimap<ChunkPos,ElevatorGroup> groupsPerChunk = MultimapBuilder.hashKeys().hashSetValues(1).build();
 
@@ -169,6 +230,8 @@ public class ElevatorGroupCapability {
         ElevatorGroup group = this.groups.computeIfAbsent(pos, p -> new ElevatorGroup(this.level, p.x, p.z, p.facing));
         this.version++;
         this.groupsPerChunk.put(pos.chunkPos(), group);
+        // A group created here is still empty, and becomes a candidate for doors when its first floor
+        // is added -- which bumps geometryVersion from inside the group.
         group.add(controller);
     }
 
@@ -201,6 +264,7 @@ public class ElevatorGroupCapability {
     private void removeGroup(ElevatorGroupPosition pos){
         ElevatorGroup group = this.groups.remove(pos);
         this.version++;
+        this.geometryVersion++;
         if(group != null){
             this.groupsPerChunk.remove(pos.chunkPos(), group);
             if(!this.level.isRemote)
@@ -253,6 +317,7 @@ public class ElevatorGroupCapability {
     public void read(NBTTagCompound compound){
         this.groups.clear();
         this.version++;
+        this.geometryVersion++;
         // groupsPerChunk is an index over groups, and readGroup() repopulates both -- so it has to
         // be cleared alongside. Leaving it would strand the old ElevatorGroup objects in the index
         // (they are deduped by identity, so the new instances do not displace them). A stranded
@@ -287,6 +352,7 @@ public class ElevatorGroupCapability {
             group.carryRidersFrom(previous);
             this.groups.put(pos, group);
             this.version++;
+            this.geometryVersion++;
             // The multimap has no idea it is holding a replaced group: ElevatorGroup does not define
             // equality, so every read is a distinct object and putting one in is an addition, not an
             // overwrite. Left alone, a client accumulated one dead group per sync packet for the life
