@@ -97,6 +97,7 @@ nav:
   - Reference:
       - Blocks and items: reference/blocks.md
       - Configuration: reference/configuration.md
+      - Commands: reference/commands.md
       - Comparators: reference/comparators.md
       - FAQ: reference/faq.md
   - About:

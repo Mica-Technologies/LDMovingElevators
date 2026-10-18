@@ -114,6 +114,25 @@ public class MovingElevatorsLanguageGenerator extends LanguageGenerator {
         this.translation("movingelevators.elevator_door.status.requests", "  Open now: %1$s (unseen open request: %2$s, close: %3$s)");
         this.translation("movingelevators.elevator_door.not_bound", "These doors are not bound to an elevator controller!");
         this.translation("movingelevators.elevator_door.no_room", "Not enough room for the doorway.");
+
+        // The /elevator command
+        this.translation("commands.movingelevators.elevator.usage", "/elevator door <x> <y> <z> [double|single] [north|south|east|west] [replace]  or  /elevator doors <controller x> <y> <z> [double|single] [replace]");
+        this.translation("commands.movingelevators.elevator.unknown_option", "Unknown option '%s': expected double, single, north, south, east, west or replace");
+        this.translation("commands.movingelevators.elevator.door.placed", "Placed a %1$s doorway at %2$s facing %3$s, bound to elevator %4$s, landing y=%5$s");
+        this.translation("commands.movingelevators.elevator.door.placed_unbound", "Placed a %1$s doorway at %2$s facing %3$s. No elevator landing is within %4$s blocks at this height yet; the door binds itself once one is built");
+        this.translation("commands.movingelevators.elevator.door.no_facing", "Cannot tell which way this doorway should face: no cabin stands directly beside it within %s blocks at this height. Give north, south, east or west");
+        this.translation("commands.movingelevators.elevator.door.blocked", "Nothing was placed: %2$s is in the way at %1$s. Clear it, or add 'replace'");
+        this.translation("commands.movingelevators.elevator.door.unloaded", "Nothing was placed: %s is not loaded");
+        this.translation("commands.movingelevators.elevator.doors.facing_given", "'doors' always faces each doorway out of the cabin's front, so it takes no direction");
+        this.translation("commands.movingelevators.elevator.doors.not_controller", "There is no elevator controller at %s");
+        this.translation("commands.movingelevators.elevator.doors.no_group", "The controller at %s has not joined an elevator yet. Controllers join on their first tick, so try again");
+        this.translation("commands.movingelevators.elevator.doors.too_narrow", "The cabin is %s block(s) wide, too narrow for a double doorway. Use 'single'");
+        this.translation("commands.movingelevators.elevator.doors.header", "Elevator %1$s, doorways facing %2$s, %3$s landing(s):");
+        this.translation("commands.movingelevators.elevator.doors.landing_placed", "  Landing y=%1$s: placed at %2$s");
+        this.translation("commands.movingelevators.elevator.doors.landing_exists", "  Landing y=%1$s: already has a doorway at %2$s");
+        this.translation("commands.movingelevators.elevator.doors.landing_blocked", "  Landing y=%1$s: %2$s is in the way at %3$s");
+        this.translation("commands.movingelevators.elevator.doors.landing_unloaded", "  Landing y=%1$s: %2$s is not loaded");
+        this.translation("commands.movingelevators.elevator.doors.summary", "Placed %1$s of %2$s %3$s doorway(s)");
         this.translation("movingelevators.floor_select.door_open", "Open doors");
         this.translation("movingelevators.floor_select.door_close", "Close doors");
 

@@ -248,6 +248,10 @@ minecraft {
             //noinspection GroovyAssignabilityCheck
             parent runs.client
             workingDirectory file("run/client")
+            // Mica: Core Lib's generators write with the JVM's default charset, which on Windows is
+            // cp1252. Generated there, every em dash in the language file came out as a single 0x97
+            // byte -- invalid UTF-8, and a diff over every string that has one.
+            jvmArg "-Dfile.encoding=UTF-8"
             property "--generatorModid", mod_id
             property "--output", file("src/generated/resources/")
             //noinspection GroovyAssignabilityCheck

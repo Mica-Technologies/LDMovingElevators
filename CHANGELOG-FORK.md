@@ -25,6 +25,15 @@ Based on upstream **Moving Elevators 1.4.12**.
 
 ### Added
 
+- **`/elevator`, for installing doorways by command.** `/elevator doors <controller>` fits a
+  doorway at every landing of an elevator, one block outside the cabin's front and centred across
+  it. `/elevator door <x y z>` places one wherever it is pointed, facing away from the cabin beside
+  it. Both place the whole multi-block and bind it to its car, which `/setblock`, structure pastes
+  and automated builders cannot do: they set one stray block that never works. Landings that
+  already have a doorway are left alone, and anything in the way is named rather than overwritten
+  unless `replace` is given. Replies to the console and command blocks are in English rather than
+  bare translation keys, since a dedicated server cannot read this mod's language files.
+
 - **A documentation site**, published to GitHub Pages from `docs/` by
   `deploy-wiki-pages-main.yml`. MkDocs Material, mirroring the sibling MCMCP setup so the two read
   alike and the toolchain is one thing to learn rather than two. The README had grown into a wiki

@@ -495,9 +495,10 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
     }
 
     /** The elevator and landing this doorway would adopt right now, or null when none is in range. */
-    private static final class Candidate {
-        final ElevatorGroup group;
-        final int y, distance;
+    public static final class Candidate {
+        public final ElevatorGroup group;
+        /** The y-level of the landing's controller, and how far the doorway stands from its cabin. */
+        public final int y, distance;
 
         Candidate(ElevatorGroup group, int y, int distance){
             this.group = group;
@@ -507,7 +508,19 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
     }
 
     private Candidate nearestLanding(){
-        ElevatorGroupCapability capability = this.capability();
+        return nearestLanding(this.capability(), this.pos);
+    }
+
+    /**
+     * Mica: the landing a door placed at {@code pos} would adopt, by the same rule a placed door
+     * follows -- for the {@code /elevator} commands, which have to know before they place anything.
+     */
+    @javax.annotation.Nullable
+    public static Candidate nearestLanding(net.minecraft.world.World level, BlockPos pos){
+        return nearestLanding(ElevatorGroupCapability.get(level), pos);
+    }
+
+    private static Candidate nearestLanding(ElevatorGroupCapability capability, BlockPos pos){
         if(capability == null)
             return null;
 
@@ -515,7 +528,7 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
         int bestY = 0, bestDistance = Integer.MAX_VALUE, bestDrop = Integer.MAX_VALUE;
         int range = adoptRange();
         // Mica: only the elevators that could be in range, rather than every one in the dimension.
-        for(ElevatorGroup group : capability.getGroupsNear(this.pos.getX(), this.pos.getZ(), range)){
+        for(ElevatorGroup group : capability.getGroupsNear(pos.getX(), pos.getZ(), range)){
             if(group.getFloorCount() == 0)
                 continue;
             // Measured from the cabin's mouth rather than from the controller behind it. A doorway
@@ -528,12 +541,12 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
             // Mica: asked once per elevator rather than once per landing. The cabin stops in the
             // same column at every landing, so the answer cannot differ between them, and an
             // elevator out of range is skipped without looking at its floors at all.
-            int distance = group.horizontalDistanceToCabin(group.getFloorYLevel(0), this.pos.getX(), this.pos.getZ());
+            int distance = group.horizontalDistanceToCabin(group.getFloorYLevel(0), pos.getX(), pos.getZ());
             if(distance > range)
                 continue;
             for(int floor = 0; floor < group.getFloorCount(); floor++){
                 int y = group.getFloorYLevel(floor);
-                int drop = landingDistance(group, y, this.pos.getY());
+                int drop = landingDistance(group, y, pos.getY());
                 if(drop < 0)
                     continue;
                 if(best != null && compareCandidates(distance, drop, group, bestDistance, bestDrop, best) >= 0)

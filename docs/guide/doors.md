@@ -49,6 +49,13 @@ each time the door is loaded, it also asks whether a *nearer* cabin exists than 
 to, and switches to it if so — which is what heals a bank built with an older version, where a
 doorway could end up bound to the car next door and open for the wrong one.
 
+!!! tip "Fitting a whole shaft at once"
+
+    `/elevator doors <x> <y> <z>`, given any of an elevator's controllers, fits a doorway at every
+    landing, centred on the cabin's front and bound to that car. `/elevator door` places a single one
+    wherever you point it. Both build the full multi-block, which `/setblock` and structure pastes do
+    not. See [Commands](../reference/commands.md).
+
 !!! failure "Not enough room for the doorway"
 
     A 2x2 door needs a 2x2 opening and a 1x2 door needs a 1x2 one. The block refuses to place rather

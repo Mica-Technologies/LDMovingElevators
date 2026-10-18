@@ -196,10 +196,6 @@ public abstract class ElevatorDoorBlockBase extends BaseBlock implements EntityH
             }
         }
 
-        for(BlockPos cell : cells)
-            if(!cell.equals(pos))
-                level.setBlockState(cell, this.stateForCell(state, pos, cell), 3);
-
         // Every part carries the binding and knows which half it is, so each resolves the elevator
         // and its landing on its own.
         NBTTagCompound compound = stack.getTagCompound();
@@ -207,10 +203,61 @@ public abstract class ElevatorDoorBlockBase extends BaseBlock implements EntityH
             ? new BlockPos(compound.getInteger("controllerX"), compound.getInteger("controllerY"), compound.getInteger("controllerZ")) : null;
         EnumFacing controllerFacing = controllerPos != null && compound.hasKey("controllerFacing", Constants.NBT.TAG_INT)
             ? EnumFacing.getHorizontal(compound.getInteger("controllerFacing")) : null;
+        this.formDoorway(level, pos, state, controllerPos, controllerFacing);
+    }
+
+    /**
+     * Every block a doorway of this kind would occupy with its bottom, near corner at {@code origin},
+     * facing {@code facing}. The rest of the doorway extends upwards and, for a double door, one block
+     * towards {@link #sideOf}.
+     */
+    public BlockPos[] cellsFor(BlockPos origin, EnumFacing facing){
+        return this.cellsFromOrigin(origin, this.getDefaultState().withProperty(FACING, facing));
+    }
+
+    /**
+     * Mica: places a whole doorway without anybody holding the item, for the {@code /elevator}
+     * commands. The same multi-block a player gets -- every cell set, each one told which half it
+     * is -- and bound to {@code controllerPos} when one is given; left unbound, the door looks for
+     * its landing on its first tick as a hand-placed one does.
+     * <p>
+     * Checks every cell before touching any, so a refusal never leaves a fragment behind.
+     *
+     * @param replace whether to replace solid blocks in the way. Blocks with block entities -- the
+     *                elevator's own controllers and panels among them -- are never replaced.
+     * @return null when placed, otherwise the first cell that is in the way
+     */
+    @Nullable
+    public BlockPos placeDoorway(World level, BlockPos origin, EnumFacing facing, boolean replace,
+                                 @Nullable BlockPos controllerPos, @Nullable EnumFacing controllerFacing){
+        IBlockState state = this.getDefaultState().withProperty(FACING, facing);
+        BlockPos[] cells = this.cellsFromOrigin(origin, state);
+        for(BlockPos cell : cells){
+            if(!level.isBlockLoaded(cell))
+                return cell;
+            IBlockState current = level.getBlockState(cell);
+            boolean free = current.getBlock().isReplaceable(level, cell)
+                || (replace && !current.getBlock().hasTileEntity(current) && current.getBlockHardness(level, cell) >= 0);
+            if(!free)
+                return cell;
+        }
+        level.setBlockState(origin, this.stateForCell(state, origin, origin), 3);
+        this.formDoorway(level, origin, state, controllerPos, controllerFacing);
+        return null;
+    }
+
+    /** Sets the rest of a doorway whose origin block is already in place, and its block entities. */
+    private void formDoorway(World level, BlockPos origin, IBlockState state,
+                             @Nullable BlockPos controllerPos, @Nullable EnumFacing controllerFacing){
+        BlockPos[] cells = this.cellsFromOrigin(origin, state);
+        for(BlockPos cell : cells)
+            if(!cell.equals(origin))
+                level.setBlockState(cell, this.stateForCell(state, origin, cell), 3);
+
         for(BlockPos cell : cells){
             TileEntity entity = level.getTileEntity(cell);
             if(entity instanceof ElevatorDoorBlockEntity){
-                ((ElevatorDoorBlockEntity)entity).setTop(cell.getY() > pos.getY());
+                ((ElevatorDoorBlockEntity)entity).setTop(cell.getY() > origin.getY());
                 if(controllerPos != null)
                     ((ElevatorDoorBlockEntity)entity).setValues(controllerPos, controllerFacing);
             }

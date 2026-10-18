@@ -308,6 +308,29 @@ hand. To empty an item and start over, sneak-right-click with it in the air.
 Right-click a door to have it tell you which controller it found and what it is currently waiting
 for, which is the first thing to check if a doorway is not opening.
 
+### Placing Elevator Doors by command
+
+For whole buildings, or for anything that builds without a player's hand, `/elevator` (also
+`/movingelevators`, permission level 2) places doorways as the complete multi-block, bound to their
+car. A doorway set with `/setblock` or a structure paste is one stray block and does not work.
+
+```
+/elevator doors <x> <y> <z> [double|single] [replace]
+/elevator door  <x> <y> <z> [double|single] [north|south|east|west] [replace]
+```
+
+- **`doors`** takes any one of an elevator's controllers and fits a doorway at every landing. Each
+  goes one block outside the cabin on the face opposite the controllers, on the row people stand on,
+  centred across the cabin. Landings that already have one are left alone, and landings with
+  something in the way are named and skipped, so it is safe to run again after adding floors.
+- **`door`** places one doorway with its bottom block at the given position. It faces away from the
+  cabin beside it unless given a direction, and binds to that car.
+- **`replace`** clears solid blocks in the way. Blocks with block entities, the elevator's own
+  among them, are never replaced.
+
+Replies to the server console, command blocks and RCON are in English. A dedicated server cannot load
+this mod's language files, so translated replies would otherwise reach them as bare keys.
+
 ---
 
 ## FAQ

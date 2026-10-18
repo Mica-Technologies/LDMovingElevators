@@ -12,6 +12,7 @@ import com.supermartijn642.core.registry.GeneratorRegistrationHandler;
 import com.supermartijn642.core.registry.RegistrationHandler;
 import com.supermartijn642.core.registry.RegistryEntryAcceptor;
 import com.supermartijn642.movingelevators.blocks.*;
+import com.supermartijn642.movingelevators.commands.ElevatorCommand;
 import com.supermartijn642.movingelevators.elevator.ElevatorGroupCapability;
 import com.supermartijn642.movingelevators.generators.*;
 import com.supermartijn642.movingelevators.packets.*;
@@ -22,6 +23,7 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.SoundEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLInitializationEvent;
+import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 
 import java.util.Set;
 import java.util.function.Supplier;
@@ -159,6 +161,12 @@ public class MovingElevators {
     @Mod.EventHandler
     public void init(FMLInitializationEvent e){
         ElevatorGroupCapability.register();
+    }
+
+    /** Mica: {@code /elevator}, for installing doorways by command; see {@link ElevatorCommand}. */
+    @Mod.EventHandler
+    public void serverStarting(FMLServerStartingEvent e){
+        e.registerServerCommand(new ElevatorCommand());
     }
 
     private static void register(){
