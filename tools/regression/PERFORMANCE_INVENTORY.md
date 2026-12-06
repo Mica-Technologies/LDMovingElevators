@@ -17,6 +17,7 @@ treat client figures as a direction only (see the noise notes in [README.md](REA
 |---|---|
 | `performance` | 1,160 door blocks (290 two-by-two doorways, half held open by redstone), no elevators near them, player watching |
 | `panel_performance` | 80 landing, bank and car panels on one wall, all in draw range |
+| `city_no_doors` (new) | the same district with `doors none`, to split the client's block-entity time between controllers and doors |
 | `city` (new) | 100 idle elevators of four floors, 3x3x3 cabins, a double doorway at every landing (400 controllers, 1,600 door blocks), all built by `/elevator install`, player hovering over the middle |
 
 `city` is the scale question the earlier door work never measured: a district of whole elevators,
@@ -53,7 +54,7 @@ wrong about the view, so it is not used here.
 |---|---|---|---|
 | S1 | `ElevatorGroupCapability.add` bumps the groups version only when a floor is really added (`ElevatorGroup.add` now says whether it inserted). Every controller re-joins on its first tick after each chunk load, so the bump made every loaded door drop its cached landing and look it up again, with nothing changed. A new floor must still bump it: a door whose own controller had not yet joined cached no group, and has no layout version to watch | argued: about 0.3-1 µs a loaded door on the tick after each chunk load holding a controller | removed. Not separable in the idle scenes, which hold their chunks (city 266 µs doors, against 267-269) |
 | S5 | `RemoteControllerBlockEntity` updates comparators and registers its comparator listener on the server only. On the client, every sync replaced the group object, so each panel re-registered a listener on a throwaway copy and notified its neighbours every 40 ticks | argued | removed. Comparator behaviour checked by `hall_call_and_doors` (the call panel's comparator) |
-| C1 (part) | Controller and remote-panel buttons: `ElevatorInputBlockEntity.buttonStates()` answers "lit", "up" and "down" from one elevator lookup instead of three or four a frame, and the light is read from one `BlockPos` instead of three. Same answers as before by construction (a controller's `initialized` guard kept) | argued | **not measured yet**: written while no client could be launched. Compiles; check with the controller-wall measurement below, and that buttons still grey out at the top and bottom floors |
+| C1 (part) | Controller and remote-panel buttons: `ElevatorInputBlockEntity.buttonStates()` answers "lit", "up" and "down" from one elevator lookup instead of three or four a frame, and the light is read from one `BlockPos` instead of three. Same answers as before by construction (a controller's `initialized` guard kept) | argued | screenshots: no change on any controller (the only differing pixels are terrain and sky); top- and bottom-floor buttons grey out as before. City block entities 1.16 ms afterwards against 1.02 before, inside the client's ~20% cross-session noise, so no gain is claimed |
 
 Also measured after, cross-session (about 5% server noise): `performance` door ticking 151-158 µs
 (158 before), mean tick 0.82-1.19 ms (0.95); `city` mean tick 1.37-1.44 ms (1.62-1.70), doors
@@ -76,7 +77,7 @@ was estimated from the code and not measured.
 | S4 | `ElevatorGroupCapability.updateGroup`, movement re-sync | every state sync goes to the whole dimension and carries every floor's name and colour | active elevators x players | argued, bandwidth rather than tick | no, see below |
 | S5 | `RemoteControllerBlockEntity.update` | client-side comparator work on throwaway groups | remote panels | argued | **yes** |
 | S6 | `ControllerBlockEntity`, `ElevatorInputBlockEntity` | controllers tick forever to catch a redstone edge | controllers | **measured 0.11 µs each** (city) | no, see below |
-| C1 | `ElevatorInputBlockEntityRenderer` | each controller face is its own Tessellator draw, resolves its elevator 3-4 times a frame, no draw-distance cutoff | controllers in view | **measured: all block entities 1.02 ms a frame over the city**; the controllers' share not yet separated from the doors' | the lookups, yes (unmeasured); batching: **the next thing to do** |
+| C1 | `ElevatorInputBlockEntityRenderer` | each controller face is its own Tessellator draw, resolves its elevator 3-4 times a frame, no draw-distance cutoff | controllers in view | **measured: 0.53 ms a frame for 400 controller faces** (`city_no_doors`), about 1.3 µs each, against about 0.4 µs a door block | the lookups, yes; batching: **the next thing to do** |
 | C2 | `DisplayBlockEntityRenderer`, render boxes of the display, lobby panel and bank indicator | repeated block-entity lookups, and one new `AxisAlignedBB` a frame for each | displays and bank fixtures in view | argued, tiny | no, see below |
 | C3 | `ElevatorDoorBlockBase.getCollisionBoundingBox` | a new rotated box for each collision query | entities moving near doors | argued, tiny | no, see below |
 
@@ -97,11 +98,12 @@ was estimated from the code and not measured.
 - **S6, controllers that do not tick.** 0.11 µs a controller. Moving the redstone edge into
   `neighborChanged` changes when in the tick a powered controller calls the car, and when a
   controller joins its elevator during a chunk load. That is real risk for 45 µs at 400 controllers.
-- **C1, not yet.** Block entities are half the client's render work over the city, so this is
-  the most promising item left, but the 1.02 ms has not been split between the 400 controller faces
-  and the 1,600 door blocks. Next: a controller-wall variant of `panel_performance` (or the city
-  with `doors none`), then batching controller faces the way the doors were batched (cda024b0),
-  which needs the same care over shading, and resolving the elevator once per draw.
+- **C1 batching, not yet.** Measured 2026-12-06 with `city` against `city_no_doors` (the same
+  district without doorways): of the 1.16 ms of block entities over the city, the 400 controller
+  faces take 0.53 ms and the 1,600 door blocks about 0.6 ms. A controller face costs about three
+  times a door block, because each is its own Tessellator draw while the doors share Forge's
+  batch. Batching them the way the doors were batched (cda024b0) is the next step, with the same
+  care over shading and a same-session screenshot comparison.
 - **C2, C3.** One `AxisAlignedBB` per fixture per frame, and one per door collision query: too
   small to measure against the noise here.
 

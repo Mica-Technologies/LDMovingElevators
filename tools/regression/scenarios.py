@@ -453,7 +453,7 @@ def close_stops(game):
     return checks
 
 
-def city(game):
+def city(game, doors="double", key="city"):
     """A district of idle elevators -- 100 shafts of four floors with double doorways, every chunk
     loaded and a player in the middle -- for what elevators cost the server when nothing happens."""
     x0, z0, floors = -460, 340, (120, 124, 128, 132)
@@ -467,10 +467,10 @@ def city(game):
     built = 0
     for i in range(10):
         for j in range(10):
-            reply = game.cmd("elevator install %d %d north %s size 3 3 3 doors double" % (x0 + 6 * i, z0 + 6 * j, " ".join(map(str, floors))))
+            reply = game.cmd("elevator install %d %d north %s size 3 3 3 doors %s" % (x0 + 6 * i, z0 + 6 * j, " ".join(map(str, floors)), doors))
             built += bool(reply.get("succeeded"))
     if built != 100:
-        return [Check("city.built", False, "%d of 100 elevators installed" % built)]
+        return [Check(key + ".built", False, "%d of 100 elevators installed" % built)]
     game.wait_ticks(400)
     m = game.metrics
     median = lambda xs: sorted(xs)[len(xs) // 2]
@@ -481,9 +481,9 @@ def city(game):
         door.append(rows.get("movingelevators:elevator_door_block", 0))
         controller.append(rows.get("movingelevators:elevator_block", 0))
         tick.append(game.server.call("server_tick_stats")["last5s"]["meanMs"])
-    m["city.server.tick_mean_ms"] = median(tick)
-    m["city.server.door_micros_per_tick"] = median(door)
-    m["city.server.controller_micros_per_tick"] = median(controller)
+    m[key + ".server.tick_mean_ms"] = median(tick)
+    m[key + ".server.door_micros_per_tick"] = median(door)
+    m[key + ".server.controller_micros_per_tick"] = median(controller)
     # The client, looking down over the district from above its middle.
     import re
     work, be = [], []
@@ -493,16 +493,22 @@ def city(game):
         text = text if isinstance(text, str) else str(text)
         found = re.search(r"^\s*blockentities [0-9.]+% ([0-9.]+)ms", text, re.M)
         be.append(float(found.group(1)) if found else 0.0)
-    m["city.client.renderWork_mean_ms"] = median(work)
-    m["city.client.blockentities_ms"] = median(be)
+    m[key + ".client.renderWork_mean_ms"] = median(work)
+    m[key + ".client.blockentities_ms"] = median(be)
     sections = game.server.call("server_profile_sections", duration_seconds=8)
-    m["city.server.sections"] = sections if isinstance(sections, str) else str(sections)
+    m[key + ".server.sections"] = sections if isinstance(sections, str) else str(sections)
     # Where the rest of the tick goes, by package: with nothing moving, the mod should barely appear.
     sample = game.server.call("game_cpu_sample", duration_seconds=10, interval_ms=1, top=25)
-    m["city.server.cpu_sample"] = sample if isinstance(sample, str) else str(sample)
+    m[key + ".server.cpu_sample"] = sample if isinstance(sample, str) else str(sample)
     game.fill("minecraft:air", *box)
     return []
 
 
+def city_no_doors(game):
+    """The same district without doorways, to split the client's block-entity time between the
+    controllers' button faces and the doors."""
+    return city(game, doors="none", key="city_no_doors")
+
+
 ORDER = [adoption, idle, hall_call_and_doors, obstruction, redstone, rides, fire_recall_blocked,
-         screenshots, moving_cabin_render, performance, panel_performance, close_stops, city]
+         screenshots, moving_cabin_render, performance, panel_performance, close_stops, city, city_no_doors]
