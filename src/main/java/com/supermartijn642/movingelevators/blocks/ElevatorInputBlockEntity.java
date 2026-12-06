@@ -71,6 +71,29 @@ public abstract class ElevatorInputBlockEntity extends CamoBlockEntity implement
         return group != null && group.getFloorNumber(this.getFloorLevel()) > 0;
     }
 
+    /** Mica: in {@link #buttonStates()}, the middle button is lit. */
+    public static final int BUTTON_INPUT = 1, BUTTON_UP = 2, BUTTON_DOWN = 4;
+
+    /**
+     * Mica: {@link #canReceiveInput()}, {@link #canMoveUp()} and {@link #canMoveDown()} together, as
+     * {@code BUTTON_*} bits, for the renderer. Asked separately they looked the elevator up three or
+     * four times a frame for every controller in view; this looks it up once.
+     */
+    public int buttonStates(){
+        if(this.world instanceof ElevatorCabinLevel)
+            return 0;
+        ElevatorGroup group = this.usableGroup();
+        if(group == null)
+            return 0;
+        int floor = group.getFloorNumber(this.getFloorLevel());
+        return BUTTON_INPUT | (floor < group.getFloorCount() - 1 ? BUTTON_UP : 0) | (floor > 0 ? BUTTON_DOWN : 0);
+    }
+
+    /** Mica: the group when {@link #hasGroup()} is true, otherwise null, in one lookup where a subclass can manage it. */
+    protected ElevatorGroup usableGroup(){
+        return this.hasGroup() ? this.getGroup() : null;
+    }
+
     @Override
     protected NBTTagCompound writeData(){
         NBTTagCompound compound = super.writeData();

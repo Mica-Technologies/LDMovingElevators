@@ -136,6 +136,12 @@ public class ControllerBlockEntity extends ElevatorInputBlockEntity {
         return this.initialized && ElevatorGroupCapability.get(this.world).getGroup(this) != null;
     }
 
+    /** Mica: {@link #hasGroup()} and {@link #getGroup()} in one capability lookup. */
+    @Override
+    protected ElevatorGroup usableGroup(){
+        return this.initialized ? this.getGroup() : null;
+    }
+
     @Override
     public int getFloorLevel(){
         return this.pos.getY();

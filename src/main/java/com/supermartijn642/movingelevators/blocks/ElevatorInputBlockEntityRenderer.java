@@ -23,7 +23,9 @@ public class ElevatorInputBlockEntityRenderer<T extends ElevatorInputBlockEntity
 
         // render buttons
         EnumFacing facing = entity.getFacing();
-        int combinedLight = entity.getWorld().getCombinedLight(entity.getPos().offset(facing), entity.getWorld().getBlockState(entity.getPos().offset(facing)).getLightValue(entity.getWorld(), entity.getPos().offset(facing)));
+        // Mica: the block in front worked out once rather than three times a frame.
+        net.minecraft.util.math.BlockPos front = entity.getPos().offset(facing);
+        int combinedLight = entity.getWorld().getCombinedLight(front, entity.getWorld().getBlockState(front).getLightValue(entity.getWorld(), front));
 
         ScreenUtils.bindTexture(TextureAtlases.getBlocks());
 
@@ -37,9 +39,11 @@ public class ElevatorInputBlockEntityRenderer<T extends ElevatorInputBlockEntity
         BufferBuilder buffer = Tessellator.getInstance().getBuffer();
         buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.BLOCK);
 
-        boolean canReceiveInput = entity.canReceiveInput();
-        boolean renderUp = canReceiveInput && entity.canMoveUp();
-        boolean renderDown = canReceiveInput && entity.canMoveDown();
+        // Mica: one elevator lookup for all three buttons; see buttonStates().
+        int buttons = entity.buttonStates();
+        boolean canReceiveInput = (buttons & ElevatorInputBlockEntity.BUTTON_INPUT) != 0;
+        boolean renderUp = (buttons & ElevatorInputBlockEntity.BUTTON_UP) != 0;
+        boolean renderDown = (buttons & ElevatorInputBlockEntity.BUTTON_DOWN) != 0;
         this.drawOverlayPart(buffer, combinedLight, combinedOverlay, facing, 0, 0, 1, 1, 0, renderUp ? 64 : 87, 23, 23);
         this.drawOverlayPart(buffer, combinedLight, combinedOverlay, facing, 0, 0, 1, 1, 23, canReceiveInput ? 64 : 87, 23, 23);
         this.drawOverlayPart(buffer, combinedLight, combinedOverlay, facing, 0, 0, 1, 1, 46, renderDown ? 64 : 87, 23, 23);

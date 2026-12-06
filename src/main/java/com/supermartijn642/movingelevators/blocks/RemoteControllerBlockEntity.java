@@ -121,6 +121,12 @@ public class RemoteControllerBlockEntity extends ElevatorInputBlockEntity {
         return this.getGroup() != null;
     }
 
+    /** Mica: hasGroup() is getGroup() != null here, so one lookup answers both. */
+    @Override
+    protected ElevatorGroup usableGroup(){
+        return this.getGroup();
+    }
+
     @Override
     public ElevatorGroup getGroup(){
         if(this.world == null || this.controllerPos == null || this.controllerFacing == null)
