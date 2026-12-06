@@ -451,5 +451,45 @@ def close_stops(game):
     return checks
 
 
+def city(game):
+    """A district of idle elevators -- 100 shafts of four floors with double doorways, every chunk
+    loaded and a player in the middle -- for what elevators cost the server when nothing happens."""
+    x0, z0, floors = -460, 340, (120, 124, 128, 132)
+    box = ((x0 - 4, floors[0] - 2, z0 - 8), (x0 + 60, floors[-1] + 6, z0 + 62))
+    game.server.call("server_keep_loaded", x=box[0][0], z=box[0][2], toX=box[1][0], toZ=box[1][2], idleSeconds=900)
+    # The player first: a hold taken through MCMCP ends with the call's connection, and the player
+    # is what keeps the district loaded and its block entities ticking.
+    game.teleport(x0 + 30.5, floors[-1] + 10, z0 + 30.5, fly=True)
+    game.wait_rendered(x0 + 30, z0 + 30, radius=48)
+    game.fill("minecraft:air", *box)
+    built = 0
+    for i in range(10):
+        for j in range(10):
+            reply = game.cmd("elevator install %d %d north %s size 3 3 3 doors double" % (x0 + 6 * i, z0 + 6 * j, " ".join(map(str, floors))))
+            built += bool(reply.get("succeeded"))
+    if built != 100:
+        return [Check("city.built", False, "%d of 100 elevators installed" % built)]
+    game.wait_ticks(400)
+    m = game.metrics
+    median = lambda xs: sorted(xs)[len(xs) // 2]
+    tick, door, controller = [], [], []
+    for _ in range(3):
+        ticking = game.server.call("server_profile_ticking", duration_seconds=8, top=5)
+        rows = {t["block"]: t["totalMicros"] for t in table(ticking["tileEntities"]["byType"])}
+        door.append(rows.get("movingelevators:elevator_door_block", 0))
+        controller.append(rows.get("movingelevators:elevator_block", 0))
+        tick.append(game.server.call("server_tick_stats")["last5s"]["meanMs"])
+    m["city.server.tick_mean_ms"] = median(tick)
+    m["city.server.door_micros_per_tick"] = median(door)
+    m["city.server.controller_micros_per_tick"] = median(controller)
+    sections = game.server.call("server_profile_sections", duration_seconds=8)
+    m["city.server.sections"] = sections if isinstance(sections, str) else str(sections)
+    # Where the rest of the tick goes, by package: with nothing moving, the mod should barely appear.
+    sample = game.server.call("game_cpu_sample", duration_seconds=10, interval_ms=1, top=25)
+    m["city.server.cpu_sample"] = sample if isinstance(sample, str) else str(sample)
+    game.fill("minecraft:air", *box)
+    return []
+
+
 ORDER = [adoption, idle, hall_call_and_doors, obstruction, redstone, rides, fire_recall_blocked,
-         screenshots, moving_cabin_render, performance, panel_performance, close_stops]
+         screenshots, moving_cabin_render, performance, panel_performance, close_stops, city]

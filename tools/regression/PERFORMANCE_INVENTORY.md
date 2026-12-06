@@ -1,0 +1,108 @@
+# Performance inventory: server tick and client frame
+
+What LDMovingElevators costs a server and a client, what was measured and what was only argued from
+reading code, and which improvements were taken. Modelled on City Super Mod's performance inventory:
+measure the unmodified build first, mark every finding as measured or argued, fix one thing at a
+time with a before and after, and keep a list of what was not taken and why.
+
+Recorded 2026-12-06 on `forge-1.12`. The baseline is HEAD `5f06fff4`, unmodified apart from the
+harness itself. The "after" build is that HEAD plus the fixes below. Both builds ran on the dev
+dedicated server with the dev client joined (`launch.py start`), and each was measured with
+`run.py`. A game launched from another launcher was running on the same machine both times, so
+treat client figures as a direction only (see the noise notes in [README.md](README.md)).
+
+## Scenes
+
+| Scenario | What it holds |
+|---|---|
+| `performance` | 1,160 door blocks (290 two-by-two doorways, half held open by redstone), no elevators near them, player watching |
+| `panel_performance` | 80 landing, bank and car panels on one wall, all in draw range |
+| `city` (new) | 100 idle elevators of four floors, 3x3x3 cabins, a double doorway at every landing (400 controllers, 1,600 door blocks), all built by `/elevator install`, player hovering over the middle |
+
+`city` is the scale question the earlier door work never measured: a district of whole elevators,
+not doors on their own. It also takes the section profile and a CPU sample of the server thread.
+
+## Baseline (HEAD, unmodified)
+
+| Metric | Value |
+|---|---|
+| `performance`: server door ticking | 158 µs/tick (0.14 µs a door block) |
+| `performance`: server mean tick | 0.95 ms |
+| `performance`: client render work, mean / p99 | 2.91 / 9.68 ms |
+| `panel_performance`: client block entities | 1.09 ms a frame |
+| `city`: server mean tick | 1.62-1.70 ms (two runs) |
+| `city`: door ticking | 267-269 µs/tick (0.17 µs a door block) |
+| `city`: controller ticking | 45 µs/tick (0.11 µs a controller) |
+| `city`: CPU sample, 15 s at 1 ms | no `movingelevators` package at all: 90% vanilla/Forge, 9% MCMCP's own observer |
+| `city`: client, looking over the district | block entities under 1% of the frame; terrain 0.61 ms |
+
+**The server is in good shape.** At a hundred idle elevators the mod's own work is about 0.3 ms of a
+1.7 ms tick, nearly all of it vanilla's per-tile-entity dispatch for doors and controllers rather
+than anything they compute. The capability's world-tick handler, which updates every elevator every
+tick, stayed under the CPU sample's 1.5% pruning floor. The earlier door work (gating the
+nearest-cabin check on a geometry version, the per-chunk index, the cached capability and power)
+is holding.
+
+## Fix status
+
+| ID | What | Before | After |
+|---|---|---|---|
+| S1 | `ElevatorGroupCapability.add` bumps the groups version only when it creates a group. Every controller re-joins on its first tick after each chunk load, so the bump made every loaded door drop its cached landing and look it up again, with nothing changed. A really new floor is still seen through the group's own layout version | argued: about 0.3-1 µs a loaded door on the tick after each chunk load holding a controller | removed. Not separable in the idle scenes, which hold their chunks (city 266 µs doors, against 267-269) |
+| S5 | `RemoteControllerBlockEntity` updates comparators and registers its comparator listener on the server only. On the client, every sync replaced the group object, so each panel re-registered a listener on a throwaway copy and notified its neighbours every 40 ticks | argued | removed. Comparator behaviour checked by `hall_call_and_doors` (the call panel's comparator) |
+
+Also measured after, cross-session (about 5% server noise): `performance` door ticking 151 µs
+(158 before), mean tick 0.82 ms (0.95); `city` mean tick 1.37 ms (1.62-1.70), doors 266 µs,
+controllers 44 µs; `panel_performance` block entities 1.12 ms (1.09). None of those moves is
+larger than the noise except the city mean tick. Nothing in this change should lower that, so read
+it as run-to-run variation, not a gain. The full suite passed on the after build: 84 checks, 0 failed.
+
+## Findings, ranked
+
+Each finding comes from a read-only pass over the tick and render paths. "Argued" means the cost
+was estimated from the code and not measured.
+
+| ID | Where | What | Scales with | Cost | Taken |
+|---|---|---|---|---|---|
+| S1 | `ElevatorGroupCapability.add` | version bump on every controller re-join | doors loaded x chunk loads with controllers | argued, a spike per chunk load | **yes** |
+| S2 | `ElevatorGroup.updateOverload` -> `getCabinOccupancy` | an entity search in the cabin box every 10 ticks for every elevator, loaded or not | elevators | argued 1-3 µs each; **measured: under the sample's floor at 100 elevators** | no, see below |
+| S3 | `ElevatorCollisionHandler` | about 15 short-lived objects per collision box per nearby entity per tick, both sides, while a cabin moves | moving cabins x riders x cabin boxes | argued; JIT escape analysis may already remove much of it | no, see below |
+| S4 | `ElevatorGroupCapability.updateGroup`, movement re-sync | every state sync goes to the whole dimension and carries every floor's name and colour | active elevators x players | argued, bandwidth rather than tick | no, see below |
+| S5 | `RemoteControllerBlockEntity.update` | client-side comparator work on throwaway groups | remote panels | argued | **yes** |
+| S6 | `ControllerBlockEntity`, `ElevatorInputBlockEntity` | controllers tick forever to catch a redstone edge | controllers | **measured 0.11 µs each** (city) | no, see below |
+| C1 | `ElevatorInputBlockEntityRenderer` | each controller face is its own Tessellator draw, resolves its elevator 3-4 times a frame, no draw-distance cutoff | controllers in view | argued; **measured: block entities under 1% of the frame over the city** | no, see below |
+| C2 | `DisplayBlockEntityRenderer`, render boxes of the display, lobby panel and bank indicator | repeated block-entity lookups, and one new `AxisAlignedBB` a frame for each | displays and bank fixtures in view | argued, tiny | no, see below |
+| C3 | `ElevatorDoorBlockBase.getCollisionBoundingBox` | a new rotated box for each collision query | entities moving near doors | argued, tiny | no, see below |
+
+## Not taken, and why
+
+- **S2, skipping the occupancy search for unloaded cabins.** At 100 loaded, idle elevators the
+  whole world-tick handler did not reach 1.5% of the server thread. The case it would help,
+  hundreds of elevators in *unloaded* chunks, is real on a city server, but the search returns
+  nothing there quickly because vanilla skips unloaded chunks. Worth taking only if a Spark profile
+  from a live server puts `getCabinOccupancy` on the list.
+- **S3, allocation-free collision.** This is the code that keeps riders from falling through the
+  floor, and the fall-through took several rounds to fix. The saving is unmeasured and may be
+  nothing after JIT. Take it only with a measured cost: `game_cpu_sample` or `game_heap_histogram`
+  during `rides` with several riders, then `rides` passing on both sides of the change.
+- **S4, smaller or range-limited syncs.** Sending to nearby players only would need a resync when a
+  player comes into range, which is a behaviour change. Leaving floor names out of routine syncs is
+  a protocol change between client and server. Neither showed up as tick time.
+- **S6, controllers that do not tick.** 0.11 µs a controller. Moving the redstone edge into
+  `neighborChanged` changes when in the tick a powered controller calls the car, and when a
+  controller joins its elevator during a chunk load. That is real risk for 45 µs at 400 controllers.
+- **C1, C2, C3.** Under 1% of a client frame over a district of 100 elevators. C1 is upstream's
+  renderer, and batching it the way the doors were batched would carry the same shading risk for
+  no measurable gain. A controller-wall variant of `panel_performance` would settle it if
+  controllers ever show up in a client profile.
+
+## Re-running
+
+```bash
+python launch.py start
+python run.py <label> performance panel_performance city
+python launch.py stop
+```
+
+`city` builds its district at x -460..-400, z 340..402, y 118..138 in the server world and clears it
+afterwards. If a run is interrupted, clear that box (more than `/fill` takes in one go:
+`server_set_blocks` with `mode: fill` does it).

@@ -299,6 +299,12 @@ Based on upstream **Moving Elevators 1.4.12**.
   at the smallest gap, `/elevator install` and `/elevator cabin` refuse a taller cabin before
   changing anything, `/elevator floors` warns when new stops come too close, and a call on an
   elevator that already has one says why nothing happens.
+- **Loading a chunk with elevator controllers no longer makes every door re-resolve its landing.**
+  Each controller re-joins its elevator on its first tick after a chunk load, and that counted as a
+  change to the elevators, so every loaded door dropped its cached landing and looked it up again.
+  Only a newly created elevator counts now; a floor really added is seen through the elevator itself.
+- Remote panels no longer re-register comparator listeners client-side, on a copy of the elevator
+  that the next sync replaces, every two seconds.
 - **Elevator doors no longer cost a large share of the server tick.** Every door asked every two
   seconds whether a nearer cabin than its own existed, and answered it by measuring against every
   elevator in the dimension, so the cost grew with doors times elevators. On a city-sized server

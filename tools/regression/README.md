@@ -39,6 +39,10 @@ writes a `diff_*.png` beside each of the later run's screenshots, changed pixels
 | `screenshots` | fixed views of every renderer, for diffing |
 | `performance` | a 1,140-door district: server door ticking, tick time, client frame work (medians of three) |
 | `close_stops` | stops three blocks apart with a 3-high cabin: a taller cabin is refused, each landing's call panel and indicator serve their own landing, and the lower doorway opens top and bottom |
+| `city` | 100 idle elevators of four floors with doorways, built by `/elevator install`: server tick, door and controller ticking (medians of three), section profile and a CPU sample |
+
+What the mod costs a server and a client at city scale, and which fixes that led to, is recorded
+in [PERFORMANCE_INVENTORY.md](PERFORMANCE_INVENTORY.md).
 
 ## Reading a comparison
 

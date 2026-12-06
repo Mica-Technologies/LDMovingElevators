@@ -42,7 +42,10 @@ public class RemoteControllerBlockEntity extends ElevatorInputBlockEntity {
 
             // Update comparator output if the remote group changed
             ElevatorGroup group = this.getGroup();
-            if(group != this.lastGroup){
+            // Mica: server only. Comparators read the server's world; on the client every sync packet
+            // replaces the group object, so this re-registered a listener on a throwaway copy and
+            // notified neighbours every 40 ticks for nothing.
+            if(!this.world.isRemote && group != this.lastGroup){
                 this.world.updateComparatorOutputLevel(this.pos, this.getBlockState().getBlock());
                 if(group != null)
                     group.addComparatorListener(this.getFloorLevel(), this.pos);
