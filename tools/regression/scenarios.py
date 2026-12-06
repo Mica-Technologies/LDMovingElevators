@@ -427,7 +427,9 @@ def close_stops(game):
     doorway serve their own landing, and a taller cabin is refused."""
     x, z, low, high = -300, 300, 100, 103
     box = ((-306, low - 3, 290), (-294, high + 6, 302))
-    game.server.call("server_keep_loaded", x=box[0][0], z=box[0][2], toX=box[1][0], toZ=box[1][2], idleSeconds=600)
+    # The player keeps the site loaded and its doors ticking, as in city.
+    game.teleport(x + 0.5, high + 8, z - 12.5, fly=True)
+    game.wait_rendered(x, z, radius=32)
     game.fill("minecraft:air", *box)
     checks = []
     tall = game.cmd("elevator install %d %d north %d %d size 4 4 4 doors double" % (x, z, low, high))
@@ -457,9 +459,9 @@ def city(game):
     x0, z0, floors = -460, 340, (120, 124, 128, 132)
     box = ((x0 - 4, floors[0] - 2, z0 - 8), (x0 + 60, floors[-1] + 6, z0 + 62))
     game.server.call("server_keep_loaded", x=box[0][0], z=box[0][2], toX=box[1][0], toZ=box[1][2], idleSeconds=900)
-    # The player first: a hold taken through MCMCP ends with the call's connection, and the player
-    # is what keeps the district loaded and its block entities ticking.
-    game.teleport(x0 + 30.5, floors[-1] + 10, z0 + 30.5, fly=True)
+    # The player first, so the district is loaded and its block entities tick. A server_keep_loaded
+    # hold taken from here left the chunks unloaded by the time the installs ran.
+    game.teleport(x0 + 30.5, floors[-1] + 10, z0 + 30.5, yaw=0, pitch=60, fly=True)
     game.wait_rendered(x0 + 30, z0 + 30, radius=48)
     game.fill("minecraft:air", *box)
     built = 0
@@ -482,6 +484,17 @@ def city(game):
     m["city.server.tick_mean_ms"] = median(tick)
     m["city.server.door_micros_per_tick"] = median(door)
     m["city.server.controller_micros_per_tick"] = median(controller)
+    # The client, looking down over the district from above its middle.
+    import re
+    work, be = [], []
+    for _ in range(3):
+        work.append(game.client.call("client_frame_stats", sample_seconds=6)["sampled"]["renderWork"]["meanMs"])
+        text = game.client.call("client_profile_sections", duration_seconds=6, min_percent=0.1, max_depth=5)
+        text = text if isinstance(text, str) else str(text)
+        found = re.search(r"^\s*blockentities [0-9.]+% ([0-9.]+)ms", text, re.M)
+        be.append(float(found.group(1)) if found else 0.0)
+    m["city.client.renderWork_mean_ms"] = median(work)
+    m["city.client.blockentities_ms"] = median(be)
     sections = game.server.call("server_profile_sections", duration_seconds=8)
     m["city.server.sections"] = sections if isinstance(sections, str) else str(sections)
     # Where the rest of the tick goes, by package: with nothing moving, the mod should barely appear.

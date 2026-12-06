@@ -302,7 +302,7 @@ Based on upstream **Moving Elevators 1.4.12**.
 - **Loading a chunk with elevator controllers no longer makes every door re-resolve its landing.**
   Each controller re-joins its elevator on its first tick after a chunk load, and that counted as a
   change to the elevators, so every loaded door dropped its cached landing and looked it up again.
-  Only a newly created elevator counts now; a floor really added is seen through the elevator itself.
+  Only a floor really added counts now.
 - Remote panels no longer re-register comparator listeners client-side, on a copy of the elevator
   that the next sync replaces, every two seconds.
 - **Elevator doors no longer cost a large share of the server tick.** Every door asked every two

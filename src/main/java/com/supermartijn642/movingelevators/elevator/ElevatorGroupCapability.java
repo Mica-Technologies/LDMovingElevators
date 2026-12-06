@@ -227,20 +227,17 @@ public class ElevatorGroupCapability {
 
     public void add(ControllerBlockEntity controller){
         ElevatorGroupPosition pos = new ElevatorGroupPosition(controller.getPos(), controller.getFacing());
-        // Mica: the version moves only when a group is created. Every controller re-joins on its
-        // first tick after each chunk load, and bumping it for that made every loaded door drop its
-        // cached landing and look it up again, with nothing changed. A floor that is really new is
-        // seen through the group's own layout version, which group.add() bumps.
-        ElevatorGroup group = this.groups.get(pos);
-        if(group == null){
-            group = new ElevatorGroup(this.level, pos.x, pos.z, pos.facing);
-            this.groups.put(pos, group);
-            this.version++;
-        }
+        ElevatorGroup group = this.groups.computeIfAbsent(pos, p -> new ElevatorGroup(this.level, p.x, p.z, p.facing));
         this.groupsPerChunk.put(pos.chunkPos(), group);
         // A group created here is still empty, and becomes a candidate for doors when its first floor
         // is added -- which bumps geometryVersion from inside the group.
-        group.add(controller);
+        // Mica: the version moves only when a floor is really added. Every controller re-joins on its
+        // first tick after each chunk load, and bumping it for that made every loaded door drop its
+        // cached landing and look it up again, with nothing changed. A new floor has to bump it,
+        // though, not only the group's layout version: a door whose own controller had not joined yet
+        // cached no group at all, and has no layout version to watch.
+        if(group.add(controller))
+            this.version++;
     }
 
     public void remove(ControllerBlockEntity controller){

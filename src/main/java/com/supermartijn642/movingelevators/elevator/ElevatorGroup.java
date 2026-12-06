@@ -1839,12 +1839,13 @@ public class ElevatorGroup {
             this.shouldBeSynced = true;
     }
 
-    public void add(ControllerBlockEntity entity){
+    /** @return whether a floor was added -- Mica: so a controller re-joining after a chunk load is not counted as a change */
+    public boolean add(ControllerBlockEntity entity){
         if(entity == null)
-            return;
+            return false;
         int y = entity.getPos().getY();
         if(this.floors.contains(y))
-            return;
+            return false;
         FloorData floorData = new FloorData(entity.getFloorName(), entity.getDisplayLabelColor());
         for(int i = 0; i < this.floors.size(); i++){
             if(y < this.floors.get(i)){
@@ -1859,6 +1860,7 @@ public class ElevatorGroup {
         }
         this.layoutChanged();
         this.shouldBeSynced = true;
+        return true;
     }
 
     public void updateFloorData(ControllerBlockEntity entity, String name, EnumDyeColor color){
