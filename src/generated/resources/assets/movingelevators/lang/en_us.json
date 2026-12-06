@@ -94,8 +94,10 @@
   "commands.movingelevators.elevator.floors.unloaded": "  Floor y=%s: not loaded",
   "commands.movingelevators.elevator.floors.summary": "Placed %1$s of %2$s controller(s)",
   "commands.movingelevators.elevator.floors.bad_height": "y=%s is outside the world",
+  "commands.movingelevators.elevator.floors.cabin_taller_than_gap": "The cabin is %1$s tall, but two stops are only %2$s apart: standing at one, it fills the other's cabin space too, so the car cannot move. Shape it with 'cabin <controller> size <width> <depth> %2$s' or less",
   "commands.movingelevators.elevator.cabin.moving": "The car is moving; its cabin can only be reshaped while it stands at a landing",
   "commands.movingelevators.elevator.cabin.out_of_range": "A %1$s of %2$s is out of range: it can be %3$s to %4$s. Nothing was changed",
+  "commands.movingelevators.elevator.cabin.taller_than_gap": "A cabin %1$s tall does not fit between the stops at y=%2$s and y=%3$s, which are %4$s apart: standing at one, it would fill the other's cabin space too, and the car could never tell which landing it is at. Make it %4$s tall or less. Nothing was changed",
   "commands.movingelevators.elevator.cabin.report": "Cabin: %1$s wide, %2$s deep, %3$s tall; side offset %4$s, depth offset %5$s, height offset %6$s",
   "commands.movingelevators.elevator.cabin.footprint": "  At the lowest landing (y=%6$s) it covers x %1$s to %3$s, z %2$s to %4$s, with its floor on y=%5$s",
   "commands.movingelevators.elevator.cabin.limits": "  Limits: width and depth 1 to %1$s, height 1 to %2$s, side offset %3$s to %4$s, depth offset 0 to %5$s, height offset %6$s to %7$s",
@@ -213,6 +215,7 @@
   "movingelevators.elevator.empty": "No cabin at the current floor.",
   "movingelevators.elevator.obstructed": "Cabin space is obstructed by block '%s' at %s.",
   "movingelevators.elevator.no_cabins": "There are no available cabins.",
+  "movingelevators.elevator.cabin_taller_than_gap": "This cabin is %1$s tall but two of its stops are only %2$s apart, so it seems to stand at both and the car cannot move. Make the cabin %2$s tall or less.",
   "movingelevators.elevator.stray_cabin": "This shaft still looks like it holds a cabin at %s. A shaft holds one cabin, and a loose block left in the cabin space at a landing is carried as though it were the cab. Clear the shaft.",
   "movingelevators.elevator.stray_cabin.more": "%s and %s"
 }

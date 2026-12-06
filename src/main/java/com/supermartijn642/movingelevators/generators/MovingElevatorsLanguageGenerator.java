@@ -147,9 +147,11 @@ public class MovingElevatorsLanguageGenerator extends LanguageGenerator {
         this.translation(command + "floors.unloaded", "  Floor y=%s: not loaded");
         this.translation(command + "floors.summary", "Placed %1$s of %2$s controller(s)");
         this.translation(command + "floors.bad_height", "y=%s is outside the world");
+        this.translation(command + "floors.cabin_taller_than_gap", "The cabin is %1$s tall, but two stops are only %2$s apart: standing at one, it fills the other's cabin space too, so the car cannot move. Shape it with 'cabin <controller> size <width> <depth> %2$s' or less");
         // cabin
         this.translation(command + "cabin.moving", "The car is moving; its cabin can only be reshaped while it stands at a landing");
         this.translation(command + "cabin.out_of_range", "A %1$s of %2$s is out of range: it can be %3$s to %4$s. Nothing was changed");
+        this.translation(command + "cabin.taller_than_gap", "A cabin %1$s tall does not fit between the stops at y=%2$s and y=%3$s, which are %4$s apart: standing at one, it would fill the other's cabin space too, and the car could never tell which landing it is at. Make it %4$s tall or less. Nothing was changed");
         this.translation(command + "cabin.report", "Cabin: %1$s wide, %2$s deep, %3$s tall; side offset %4$s, depth offset %5$s, height offset %6$s");
         this.translation(command + "cabin.footprint", "  At the lowest landing (y=%6$s) it covers x %1$s to %3$s, z %2$s to %4$s, with its floor on y=%5$s");
         this.translation(command + "cabin.limits", "  Limits: width and depth 1 to %1$s, height 1 to %2$s, side offset %3$s to %4$s, depth offset 0 to %5$s, height offset %6$s to %7$s");
@@ -289,6 +291,7 @@ public class MovingElevatorsLanguageGenerator extends LanguageGenerator {
         this.translation("movingelevators.elevator.empty", "No cabin at the current floor.");
         this.translation("movingelevators.elevator.obstructed", "Cabin space is obstructed by block '%s' at %s.");
         this.translation("movingelevators.elevator.no_cabins", "There are no available cabins.");
+        this.translation("movingelevators.elevator.cabin_taller_than_gap", "This cabin is %1$s tall but two of its stops are only %2$s apart, so it seems to stand at both and the car cannot move. Make the cabin %2$s tall or less.");
         this.translation("movingelevators.elevator.stray_cabin", "This shaft still looks like it holds a cabin at %s. A shaft holds one cabin, and a loose block left in the cabin space at a landing is carried as though it were the cab. Clear the shaft.");
         this.translation("movingelevators.elevator.stray_cabin.more", "%s and %s");
     }

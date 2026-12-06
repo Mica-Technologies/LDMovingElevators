@@ -1,6 +1,7 @@
 package com.supermartijn642.movingelevators.commands;
 
 import com.supermartijn642.movingelevators.elevator.ElevatorGroup;
+import com.supermartijn642.movingelevators.elevator.ElevatorGroupCapability;
 import net.minecraft.command.CommandException;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.command.WrongUsageException;
@@ -64,6 +65,14 @@ final class InstallCommand {
             throw Replies.failure(sender, "name_too_long", name, ShaftCommands.MAX_NAME_LENGTH);
         if(callPanels && singleDoors == null)
             throw Replies.failure(sender, "install.callpanels_without_doors");
+        // Checked before anything is placed, against the stops the elevator will have once these join
+        // any it already has, and the cabin it will have once shaped.
+        ElevatorGroupCapability capability = ElevatorGroupCapability.get(level);
+        ElevatorGroup existing = capability == null ? null : capability.get(x, z, facing);
+        List<Integer> stops = ShaftCommands.stopsOf(existing);
+        floors.forEach(floor -> stops.add(floor.y));
+        int height = size != null ? size[2] : existing != null ? existing.getCageHeight() : ElevatorGroup.DEFAULT_CAGE_HEIGHT;
+        ShaftCommands.checkFitsBetweenStops(sender, stops, height);
 
         ElevatorGroup group = ShaftCommands.placeFloors(sender, level, x, z, facing, floors, replace);
         if(group == null)

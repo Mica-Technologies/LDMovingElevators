@@ -17,6 +17,13 @@ TRAVEL_TIMEOUT = 30
 
 # --- small readers --------------------------------------------------------------------------------
 
+def table(value):
+    """MCMCP's profiles list rows as dicts in older builds and as {columns, rows} in newer ones."""
+    if isinstance(value, dict) and "columns" in value:
+        return [dict(zip(value["columns"], row)) for row in value["rows"]]
+    return value
+
+
 def cabin_at(game, car, floor):
     return game.block_id(*car.cabin_floor_center(floor)) == "minecraft:iron_block"
 
@@ -315,7 +322,7 @@ def performance(game):
         work.append(frames["renderWork"]["meanMs"])
         p99.append(frames["renderWork"]["p99Ms"])
         ticking = game.server.call("server_profile_ticking", duration_seconds=8, top=3)
-        doors = [t for t in ticking["tileEntities"]["byType"] if t["block"] == "movingelevators:elevator_door_block"]
+        doors = [t for t in table(ticking["tileEntities"]["byType"]) if t["block"] == "movingelevators:elevator_door_block"]
         door.append(doors[0]["totalMicros"] if doors else 0)
         tick_mean.append(game.server.call("server_tick_stats")["last5s"]["meanMs"])
     median = lambda xs: sorted(xs)[len(xs) // 2]
@@ -415,5 +422,34 @@ def moving_cabin_render(game):
     return checks
 
 
+def close_stops(game):
+    """Two stops three blocks apart with a cabin three high: every fixture and both leaves of each
+    doorway serve their own landing, and a taller cabin is refused."""
+    x, z, low, high = -300, 300, 100, 103
+    box = ((-306, low - 3, 290), (-294, high + 6, 302))
+    game.server.call("server_keep_loaded", x=box[0][0], z=box[0][2], toX=box[1][0], toZ=box[1][2], idleSeconds=600)
+    game.fill("minecraft:air", *box)
+    checks = []
+    tall = game.cmd("elevator install %d %d north %d %d size 4 4 4 doors double" % (x, z, low, high))
+    checks.append(Check("close_stops.tall_cabin_refused", not tall.get("succeeded") and game.block_id(x, low, z) == "minecraft:air",
+                        tall.get("error", "")))
+    # The cabin floor at the lower landing, and a wall either side of the doorway (x-1..x, z-5) for
+    # the panels, which hang on its landing face at z-6 at head height.
+    game.fill("minecraft:iron_block", (x - 2, low - 1, z - 4), (x + 1, low - 1, z - 1))
+    for wall_x in (x - 2, x + 1):
+        game.fill("minecraft:stone", (wall_x, low, z - 5), (wall_x, high + 2, z - 5))
+    game.cmd("elevator install %d %d north %d %d size 4 4 3 doors double" % (x, z, low, high))
+    for kind, px, landing in (("call", x + 1, low), ("indicator", x - 2, low), ("call", x + 1, high), ("indicator", x - 2, high)):
+        reply = game.cmd("elevator panel %s %d %d %d" % (kind, px, landing + 1, z - 6))
+        text = " ".join(reply.get("output", []) or [reply.get("error", "")])
+        checks.append(Check("close_stops.%s_at_%d_serves_its_landing" % (kind, landing), ("at y=%d" % landing) in text, text[-160:]))
+    game.server.call("server_activate_block", x=x, y=low, z=z, face="north", hitY=0.5, settleTicks=30)
+    cells = [(cx, cy, z - 5) for cx in (x - 1, x) for cy in (low, low + 1)]
+    states = [game.te(*cell).get("open") for cell in cells]
+    checks.append(Check("close_stops.whole_lower_doorway_opens", all(states), str(states)))
+    game.fill("minecraft:air", *box)
+    return checks
+
+
 ORDER = [adoption, idle, hall_call_and_doors, obstruction, redstone, rides, fire_recall_blocked,
-         screenshots, moving_cabin_render, performance, panel_performance]
+         screenshots, moving_cabin_render, performance, panel_performance, close_stops]

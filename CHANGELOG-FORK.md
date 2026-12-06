@@ -286,6 +286,19 @@ Based on upstream **Moving Elevators 1.4.12**.
 
 ### Fixed
 
+- **Fixtures and doorways at closely spaced stops serve their own landing.** With stops a cabin's
+  height apart (a 3-high cabin with stops 3 apart), a block at the lower landing's head height was
+  two blocks above its own cabin floor but one block, within the one block of slack, below the next
+  landing's. The nearer floor won, so `/elevator install` and `/elevator panel` bound the lower call
+  panel and indicator to the upper controller, and the top leaves of the lower doorway watched the
+  upper landing: only the bottom half of that door ever opened. A block inside a landing's cabin
+  rows now always ranks ahead of one that reaches it only through the slack.
+- **A cabin can no longer be made taller than the gap between two stops.** Such a cabin fills the
+  next landing's cabin space while standing at its own, so the elevator found it standing at both,
+  answered every call with "already here", and never moved. The controller screen stops the height
+  at the smallest gap, `/elevator install` and `/elevator cabin` refuse a taller cabin before
+  changing anything, `/elevator floors` warns when new stops come too close, and a call on an
+  elevator that already has one says why nothing happens.
 - **Elevator doors no longer cost a large share of the server tick.** Every door asked every two
   seconds whether a nearer cabin than its own existed, and answered it by measuring against every
   elevator in the dimension, so the cost grew with doors times elevators. On a city-sized server

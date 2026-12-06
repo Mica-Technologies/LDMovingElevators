@@ -103,7 +103,9 @@ public class ElevatorGroup {
     private double targetSpeed = 0.2;
     private double speed = 0;
     private int cageSideOffset = 0, cageDepthOffset = 0, cageHeightOffset = -1;
-    private int cageSizeX = 3, cageSizeY = 4, cageSizeZ = 3;
+    /** Mica: named so the {@code /elevator} commands can check a new elevator's cabin before building it. */
+    public static final int DEFAULT_CAGE_HEIGHT = 4;
+    private int cageSizeX = 3, cageSizeY = DEFAULT_CAGE_HEIGHT, cageSizeZ = 3;
     private ElevatorCage cage = null;
     /**
      * The y coordinates of the controllers
@@ -1671,6 +1673,13 @@ public class ElevatorGroup {
             return;
         int entityFloor = this.floors.indexOf(yLevel);
 
+        // Mica: a cabin taller than the gap between two stops reads as standing at both, so whatever
+        // follows answers "it is already here" and nothing moves. Say why, rather than leave a car
+        // that silently ignores every call.
+        if(requester instanceof EntityPlayerMP && this.isCabinTallerThanStopGap())
+            requester.sendStatusMessage(TextComponents.translation("movingelevators.elevator.cabin_taller_than_gap",
+                this.cageSizeY, this.getSmallestStopGap()).color(TextFormatting.GOLD).get(), false);
+
         if(isUp){
             if(this.isCageAvailableAt(entityFloor, true, requester)){
                 for(int floor = entityFloor + 1; floor < this.floors.size(); floor++){
@@ -2095,7 +2104,29 @@ public class ElevatorGroup {
     }
 
     public boolean canIncreaseCageHeight(){
-        return !this.isMoving && this.cageSizeY < MovingElevatorsConfig.maxCabinVerticalSize.get();
+        // Mica: and never past the gap between two stops -- see getSmallestStopGap.
+        return !this.isMoving && this.cageSizeY < Math.min(MovingElevatorsConfig.maxCabinVerticalSize.get(), this.getSmallestStopGap());
+    }
+
+    /**
+     * Mica: the fewest blocks between two neighbouring stops, or {@link Integer#MAX_VALUE} with fewer
+     * than two stops. The tallest cabin this elevator can have.
+     * <p>
+     * A taller cabin overlaps the next landing's cabin space while it stands at its own. The only way
+     * an elevator knows where its cabin is, is to look for movable blocks in each landing's cabin
+     * space ({@link #isCageAvailableAt}), and then both landings see the same cabin: every call is
+     * answered with "the cabin is already here", the doors open, and the car never moves.
+     */
+    public int getSmallestStopGap(){
+        int gap = Integer.MAX_VALUE;
+        for(int floor = 1; floor < this.floors.size(); floor++)
+            gap = Math.min(gap, this.floors.get(floor) - this.floors.get(floor - 1));
+        return gap;
+    }
+
+    /** Mica: whether the cabin is taller than the gap between two stops, which leaves it unable to move. */
+    public boolean isCabinTallerThanStopGap(){
+        return this.cageSizeY > this.getSmallestStopGap();
     }
 
     public void increaseCageHeight(){

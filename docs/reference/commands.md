@@ -24,7 +24,10 @@ Builds an elevator in one go, in the order that works:
 1. **Controllers** at each `<y>` in the column `<x> <z>`, all facing `<facing>`, with each floor
    named if given as `<y>:<name>`, for example `150:Lobby`.
 2. **Its name**, if `name` is given. It must be one word here; use `set name` for a longer one.
-3. **The cabin**, if `size` or `offset` is given. See [`cabin`](#cabin).
+3. **The cabin**, if `size` or `offset` is given. See [`cabin`](#cabin). Before anything is placed,
+   the cabin's height (the one given, or else the elevator's own, or 4 for a new one) is checked
+   against the gaps between the stops, and refused if taller than the smallest: such a cabin
+   overlaps the next landing's cabin space and the car never moves.
 4. **A doorway at every landing.** Double doorways unless `doors single`; none with `doors none`.
    See [`doors`](#doors).
 5. **A call panel beside each doorway**, with `callpanels`. It hangs at head height on the wall the
@@ -53,6 +56,9 @@ joins its elevator at once, so a following command can use it in the same tick.
 A height that already has this elevator's controller is reported and renamed if a name was given. A
 controller there facing another way belongs to a different elevator, and is left alone.
 
+If two stops end up closer together than the cabin is tall, the reply warns that the car cannot
+move until the cabin is made shorter with [`cabin`](#cabin).
+
 ### `cabin`
 
 ```
@@ -63,7 +69,7 @@ controller there facing another way belongs to a different elevator, and is left
 Sets the cabin's size and its offsets from the controllers, to the values given, rather than a step
 at a time as the controller screen does. The whole request is checked against the screen's own
 limits before anything changes, so a refusal leaves the cabin as it was. The car must be standing
-at a landing.
+at a landing. The height can be no more than the smallest gap between two of the elevator's stops.
 
 The reply always ends with the cabin's current shape, where it stands at the lowest landing, and
 the limits:

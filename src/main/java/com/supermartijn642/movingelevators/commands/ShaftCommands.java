@@ -164,7 +164,11 @@ final class ShaftCommands {
         }
         if(floors.isEmpty())
             throw new WrongUsageException(Replies.usage(sender));
-        placeFloors(sender, level, x, z, facing, floors, replace);
+        ElevatorGroup group = placeFloors(sender, level, x, z, facing, floors, replace);
+        // Warned rather than refused: the cabin can only be reshaped once the controllers exist, so
+        // this is the moment to say it has to be.
+        if(group != null && group.isCabinTallerThanStopGap())
+            Replies.message(sender, "floors.cabin_taller_than_gap", group.getCageHeight(), group.getSmallestStopGap());
     }
 
     /** {@code <y>} or {@code <y>:<name>}. */
@@ -278,6 +282,7 @@ final class ShaftCommands {
             check(sender, "width", size[0], 1, horizontal);
             check(sender, "depth", size[1], 1, horizontal);
             check(sender, "height", size[2], 1, vertical);
+            checkFitsBetweenStops(sender, stopsOf(group), size[2]);
         }
         if(offset != null){
             check(sender, "side offset", offset[0], group.getMinCageSideOffset(width), group.getMaxCageSideOffset(width));
@@ -295,6 +300,29 @@ final class ShaftCommands {
             step(group::getCageDepthOffset, group::increaseCageDepthOffset, group::decreaseCageDepthOffset, offset[1]);
             step(group::getCageHeightOffset, group::increaseCageHeightOffset, group::decreaseCageHeightOffset, offset[2]);
         }
+    }
+
+    /**
+     * Refuses a cabin taller than the gap between two neighbouring stops. Such a cabin overlaps the
+     * next landing's cabin space, so the elevator finds it standing at both and never moves it -- see
+     * {@link ElevatorGroup#getSmallestStopGap()}.
+     */
+    static void checkFitsBetweenStops(ICommandSender sender, Collection<Integer> stops, int height) throws CommandException{
+        List<Integer> sorted = stops.stream().distinct().sorted().collect(Collectors.toList());
+        for(int i = 1; i < sorted.size(); i++){
+            int lower = sorted.get(i - 1), upper = sorted.get(i);
+            if(upper - lower < height)
+                throw Replies.failure(sender, "cabin.taller_than_gap", height, lower, upper, upper - lower);
+        }
+    }
+
+    /** The heights of an elevator's controllers, lowest first. */
+    static List<Integer> stopsOf(@Nullable ElevatorGroup group){
+        List<Integer> stops = new ArrayList<>();
+        if(group != null)
+            for(int floor = 0; floor < group.getFloorCount(); floor++)
+                stops.add(group.getFloorYLevel(floor));
+        return stops;
     }
 
     private static void check(ICommandSender sender, String what, int value, int min, int max) throws CommandException{
@@ -319,7 +347,8 @@ final class ShaftCommands {
             group.getCageSideOffset(), group.getCageDepthOffset(), group.getCageHeightOffset());
         Replies.message(sender, "cabin.footprint", anchor.getX(), anchor.getZ(),
             anchor.getX() + group.getCageSizeX() - 1, anchor.getZ() + group.getCageSizeZ() - 1, group.getCabinFloorY(floorY), floorY);
-        Replies.message(sender, "cabin.limits", MovingElevatorsConfig.maxCabinHorizontalSize.get(), MovingElevatorsConfig.maxCabinVerticalSize.get(),
+        Replies.message(sender, "cabin.limits", MovingElevatorsConfig.maxCabinHorizontalSize.get(),
+            Math.min(MovingElevatorsConfig.maxCabinVerticalSize.get(), group.getSmallestStopGap()),
             group.getMinCageSideOffset(), group.getMaxCageSideOffset(), ElevatorGroup.MAX_CAGE_DEPTH_OFFSET,
             group.getMinCageHeightOffset(), ElevatorGroup.MAX_CAGE_HEIGHT_OFFSET);
     }

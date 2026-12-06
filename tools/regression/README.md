@@ -38,6 +38,7 @@ writes a `diff_*.png` beside each of the later run's screenshots, changed pixels
 | `fire_recall_blocked` | a recalled car does not move while its recall floor is blocked, and leaves within 1.5 s once cleared |
 | `screenshots` | fixed views of every renderer, for diffing |
 | `performance` | a 1,140-door district: server door ticking, tick time, client frame work (medians of three) |
+| `close_stops` | stops three blocks apart with a 3-high cabin: a taller cabin is refused, each landing's call panel and indicator serve their own landing, and the lower doorway opens top and bottom |
 
 ## Reading a comparison
 

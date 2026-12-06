@@ -332,6 +332,8 @@ to nothing, a controller that has not joined its elevator. These commands set al
   there are left alone, so it is safe to re-run, and adding floors is a re-run with the new heights.
 - **`floors`**, **`cabin`**, **`set`** and **`floor`** are its steps, one at a time. `cabin` sets
   absolute values and checks them against the controller screen's limits before changing anything.
+  Neither `install` nor `cabin` makes a cabin taller than the smallest gap between two stops: one
+  that tall fills the next landing's cabin space too, and the car never moves.
 - **`doors`** fits a doorway at every landing: one block outside the cabin on the face opposite the
   controllers, on the row people stand on, centred across the cabin. **`door`** places one, facing
   away from the cabin beside it unless told otherwise.
@@ -357,7 +359,8 @@ Yes. The platform ignores blocks not at floor level, for performance reasons —
 blocks every tick is not a good idea.
 
 **Is there a limit on the distance between floors?**
-No.
+Not an upper one. Floors must be at least as far apart as the cabin is tall: a taller cabin fills the next
+landing's cabin space as well, the elevator cannot tell which landing it is at, and it never moves.
 
 **Does the Elevator Controller consume energy?**
 No.

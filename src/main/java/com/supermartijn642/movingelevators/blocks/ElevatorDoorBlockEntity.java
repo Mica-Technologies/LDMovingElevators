@@ -176,13 +176,22 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
      * apart leave a doorway's lower block the same distance from each, and the tie went to whichever
      * floor came first in the list -- so the bottom leaf watched one floor while the top leaf watched
      * the other, and only ever half a door opened.
+     * <p>
+     * Mica: a block inside a landing's cabin rows always ranks ahead of one that only reaches it
+     * through {@link #LANDING_SLACK}. Plain distance did not: with stops a cabin's height apart, the
+     * row at the top of the lower cabin is two blocks above its own floor but one block, of slack,
+     * below the next cabin's floor -- so the lower landing's head-height call panel and indicator, and
+     * the top leaf of its doorway, all chose the landing above.
      *
      * @param floorY y-level of the landing's controller
+     * @return the rank, lower is closer, or -1
      */
     private static int landingDistance(ElevatorGroup group, int floorY, int y){
         int distance = y - group.getCabinFloorY(floorY);
-        return distance < -LANDING_SLACK || distance > group.getCageSizeY() - 1 + LANDING_SLACK
-            ? -1 : Math.abs(distance);
+        int height = group.getCageSizeY();
+        if(distance < -LANDING_SLACK || distance > height - 1 + LANDING_SLACK)
+            return -1;
+        return distance >= 0 && distance < height ? distance : height + Math.abs(distance);
     }
 
     /** Ticks a leaf takes to travel its full width. */

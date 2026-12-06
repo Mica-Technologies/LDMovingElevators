@@ -9,7 +9,11 @@ blocks every tick is not a good idea.
 
 **Is there a limit on the distance between floors?**
 
-No.
+Not an upper one. The lower limit is the cabin's height: two floors closer together than the cabin
+is tall leave a cabin that fills both landings' cabin spaces at once, and the elevator cannot tell
+which landing it is at, so it never moves. The controller screen will not make a cabin taller than
+the smallest gap, `/elevator install` and `/elevator cabin` refuse one, and a call on an elevator
+that already has one says why nothing happens.
 
 **Does the Elevator Controller consume energy?**
 

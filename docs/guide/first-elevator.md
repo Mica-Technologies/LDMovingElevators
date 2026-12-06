@@ -44,7 +44,9 @@ Recipes are visible in JEI if you have it installed.
     **facing the same direction**.
 
     Facing matters — a controller turned the wrong way is a different shaft, not another floor of
-    this one. There is no limit on the distance between floors.
+    this one. There is no upper limit on the distance between floors, but two floors must be at
+    least as far apart as the cabin is tall. A taller cabin fills the next landing's cabin space too,
+    the elevator cannot tell which landing it is standing at, and it never moves.
 
 5. **Ride it.** Right-click the **middle button** on a controller to call the cabin to that floor.
     The other two buttons move it one floor up or down.
