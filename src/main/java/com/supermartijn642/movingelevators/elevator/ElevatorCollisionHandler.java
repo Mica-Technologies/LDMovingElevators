@@ -28,10 +28,8 @@ public class ElevatorCollisionHandler {
 
         for(Entity entity : entities){
             // horizontal collisions
-            for(AxisAlignedBB box : boundingBoxes){
-                box = box.offset(position);
-                handleHorizontalCollision(entity, box);
-            }
+            for(int i = 0; i < boundingBoxes.size(); i++)
+                handleHorizontalCollision(entity, boundingBoxes.get(i), position);
 
             // vertical collisions
             // Mica: the landing's side effects run once per entity, after every box has had its say.
@@ -39,69 +37,90 @@ public class ElevatorCollisionHandler {
             // every floor block under its feet passed it in turn, and each one fired the fall event,
             // rewrote the fall-damage grace and -- on a rider's client -- sent another packet.
             boolean landed = false;
-            for(AxisAlignedBB box : boundingBoxes){
-                box = box.offset(position);
-                landed |= handleVerticalCollision(entity, box, motion);
-            }
+            for(int i = 0; i < boundingBoxes.size(); i++)
+                landed |= handleVerticalCollision(entity, boundingBoxes.get(i), position, motion.y);
             if(landed)
                 onLanded(entity);
         }
     }
 
-    private static void handleHorizontalCollision(Entity entity, AxisAlignedBB box){
-        Vec3d entityPos = entity.getPositionVector();
-        Vec3d oldEntityPos = new Vec3d(entity.prevPosX, entity.prevPosY, entity.prevPosZ);
-        Vec3d entityMotion = entityPos.subtract(oldEntityPos);
-        AxisAlignedBB entityBox = entity.getEntityBoundingBox().shrink(1E-7d);
-        AxisAlignedBB oldEntityBox = entity.getEntityBoundingBox().shrink(1E-7d).offset(-entityMotion.x, 0, -entityMotion.z);
+    /** Taken off every side of an entity's box, so that touching a face does not count as being past it. */
+    private static final double MARGIN = 1E-7d;
 
-        if(oldEntityBox.maxY > box.minY && oldEntityBox.minY < box.maxY){
-            if(oldEntityBox.maxX > box.minX && oldEntityBox.minX < box.maxX){
-                if(oldEntityBox.maxZ < box.minZ && entityBox.maxZ > box.minZ){
-                    entity.setPosition(entityPos.x, entityPos.y, box.minZ - entity.width / 2);
-                    entity.motionZ = 0;
-                }else if(oldEntityBox.minZ > box.maxZ && entityBox.minZ < box.maxZ){
-                    entity.setPosition(entityPos.x, entityPos.y, box.maxZ + entity.width / 2);
-                    entity.motionZ = 0;
-                }
-            }else if(oldEntityBox.maxZ > box.minZ && oldEntityBox.minZ < box.maxZ){
-                if(oldEntityBox.maxX < box.minX && entityBox.maxX > box.minX){
-                    entity.setPosition(box.minX - entity.width / 2, entityPos.y, entityPos.z);
-                    entity.motionX = 0;
-                }else if(oldEntityBox.minX > box.maxX && entityBox.minX < box.maxX){
-                    entity.setPosition(box.maxX + entity.width / 2, entityPos.y, entityPos.z);
-                    entity.motionX = 0;
-                }
+    // Mica: both of these run for every block of a cabin, for every entity near it, on every tick it
+    // moves, and are nearly all of what a moving elevator costs the server. They worked on some
+    // fifteen temporary boxes and vectors each time; these are the same comparisons on plain numbers.
+    // "old" is where the entity was last tick. Positions are read afresh for each block, because the
+    // block before may have moved the entity.
+
+    /**
+     * @param shape    one of the cabin's boxes, relative to the cabin
+     * @param position where the cabin is
+     */
+    private static void handleHorizontalCollision(Entity entity, AxisAlignedBB shape, Vec3d position){
+        AxisAlignedBB entityBox = entity.getEntityBoundingBox();
+        if(!(entityBox.maxY - MARGIN > shape.minY + position.y && entityBox.minY + MARGIN < shape.maxY + position.y))
+            return;
+
+        double boxMinX = shape.minX + position.x, boxMaxX = shape.maxX + position.x;
+        double boxMinZ = shape.minZ + position.z, boxMaxZ = shape.maxZ + position.z;
+        double minX = entityBox.minX + MARGIN, maxX = entityBox.maxX - MARGIN;
+        double minZ = entityBox.minZ + MARGIN, maxZ = entityBox.maxZ - MARGIN;
+        double motionX = entity.posX - entity.prevPosX, motionZ = entity.posZ - entity.prevPosZ;
+        double oldMinX = minX - motionX, oldMaxX = maxX - motionX;
+        double oldMinZ = minZ - motionZ, oldMaxZ = maxZ - motionZ;
+
+        if(oldMaxX > boxMinX && oldMinX < boxMaxX){
+            if(oldMaxZ < boxMinZ && maxZ > boxMinZ){
+                entity.setPosition(entity.posX, entity.posY, boxMinZ - entity.width / 2);
+                entity.motionZ = 0;
+            }else if(oldMinZ > boxMaxZ && minZ < boxMaxZ){
+                entity.setPosition(entity.posX, entity.posY, boxMaxZ + entity.width / 2);
+                entity.motionZ = 0;
+            }
+        }else if(oldMaxZ > boxMinZ && oldMinZ < boxMaxZ){
+            if(oldMaxX < boxMinX && maxX > boxMinX){
+                entity.setPosition(boxMinX - entity.width / 2, entity.posY, entity.posZ);
+                entity.motionX = 0;
+            }else if(oldMinX > boxMaxX && minX < boxMaxX){
+                entity.setPosition(boxMaxX + entity.width / 2, entity.posY, entity.posZ);
+                entity.motionX = 0;
             }
         }
     }
 
-    /** @return whether the entity was set down on top of the box */
-    private static boolean handleVerticalCollision(Entity entity, AxisAlignedBB box, Vec3d motion){
-        AxisAlignedBB newBox = box.offset(motion);
-        boolean movingUp = motion.y > 0;
+    /**
+     * @param shape    one of the cabin's boxes, relative to the cabin
+     * @param position where the cabin was last tick
+     * @param rise     how far the cabin has moved up since, negative when going down
+     * @return whether the entity was set down on top of the box
+     */
+    private static boolean handleVerticalCollision(Entity entity, AxisAlignedBB shape, Vec3d position, double rise){
+        AxisAlignedBB entityBox = entity.getEntityBoundingBox();
+        double motionX = entity.posX - entity.prevPosX, motionZ = entity.posZ - entity.prevPosZ;
+        if(!(entityBox.maxX - MARGIN - motionX > shape.minX + position.x && entityBox.minX + MARGIN - motionX < shape.maxX + position.x
+            && entityBox.maxZ - MARGIN - motionZ > shape.minZ + position.z && entityBox.minZ + MARGIN - motionZ < shape.maxZ + position.z))
+            return false;
 
-        Vec3d entityPos = entity.getPositionVector();
-        Vec3d oldEntityPos = new Vec3d(entity.prevPosX, entity.prevPosY, entity.prevPosZ);
-        Vec3d entityMotion = entityPos.subtract(oldEntityPos);
-        AxisAlignedBB entityBox = entity.getEntityBoundingBox().shrink(1E-7d);
-        AxisAlignedBB oldEntityBox = entity.getEntityBoundingBox().shrink(1E-7d).offset(-entityMotion.x, -entityMotion.y, -entityMotion.z);
+        double boxMinY = shape.minY + position.y, boxMaxY = shape.maxY + position.y;
+        double newBoxMinY = boxMinY + rise, newBoxMaxY = boxMaxY + rise;
+        double minY = entityBox.minY + MARGIN, maxY = entityBox.maxY - MARGIN;
+        double motionY = entity.posY - entity.prevPosY;
+        double oldMinY = minY - motionY, oldMaxY = maxY - motionY;
 
-        if(oldEntityBox.maxX > box.minX && oldEntityBox.minX < box.maxX && oldEntityBox.maxZ > box.minZ && oldEntityBox.minZ < box.maxZ){
-            if(oldEntityBox.maxY < box.minY && entityBox.maxY > newBox.minY){
-                // Mica: height, not width. setPosition takes the feet, so subtracting the width left
-                // anything taller than it was wide with its head inside the cabin's underside -- and
-                // the blocks are out of the world while it travels, so nothing pushed it back out
-                // until the cabin materialised around it on arrival and evicted it down the shaft.
-                entity.setPosition(entityPos.x, snapToSurface(newBox.minY) - entity.height, entityPos.z);
-                entity.motionY = 0;
-            }else if(oldEntityBox.minY > box.maxY && (entityBox.minY < newBox.maxY || (!movingUp && canPullEntity(entity) && oldEntityBox.minY > box.maxY && oldEntityBox.minY < box.maxY + 0.1))){
-                entity.setPosition(entityPos.x, snapToSurface(newBox.maxY), entityPos.z);
-                entity.motionY = 0;
+        if(oldMaxY < boxMinY && maxY > newBoxMinY){
+            // Mica: height, not width. setPosition takes the feet, so subtracting the width left
+            // anything taller than it was wide with its head inside the cabin's underside -- and
+            // the blocks are out of the world while it travels, so nothing pushed it back out
+            // until the cabin materialised around it on arrival and evicted it down the shaft.
+            entity.setPosition(entity.posX, snapToSurface(newBoxMinY) - entity.height, entity.posZ);
+            entity.motionY = 0;
+        }else if(oldMinY > boxMaxY && (minY < newBoxMaxY || (!(rise > 0) && canPullEntity(entity) && oldMinY < boxMaxY + 0.1))){
+            entity.setPosition(entity.posX, snapToSurface(newBoxMaxY), entity.posZ);
+            entity.motionY = 0;
 
-                entity.onGround = true;
-                return true;
-            }
+            entity.onGround = true;
+            return true;
         }
         return false;
     }
