@@ -6,6 +6,8 @@ Timings are generous where they guard liveness ("the car arrived at all") and ti
 tightness is the point ("the door opened within a second of the cabin arriving"), so a slow
 machine does not fail the suite but a real regression does.
 """
+from pathlib import Path
+import gzip
 import time
 
 import testsite as S
@@ -261,6 +263,15 @@ def fire_recall_blocked(game):
     opened, _ = game.poll(lambda: door_open(game, a, S.TOP), 5)
     checks.append(Check("recall.doors_open_at_recall_floor", opened is True))
 
+    # Neither the buttons beside the car nor a redstone signal may take it away again.
+    game.server.call("server_activate_block", x=a.cx, y=S.TOP, z=a.cz, face="north", hitY=0.1, settleTicks=20)
+    checks.append(Check("recall.button_cannot_send_it_away", cabin_at(game, a, S.TOP)))
+    game.poll(lambda: cabin_at(game, a, S.TOP), 40)
+    game.cmd("setblock %d %d %d minecraft:redstone_block" % (a.cx, S.BOTTOM, a.cz + 1))
+    game.wait_ticks(20)
+    checks.append(Check("recall.redstone_cannot_send_it_away", cabin_at(game, a, S.TOP)))
+    game.cmd("setblock %d %d %d minecraft:air" % (a.cx, S.BOTTOM, a.cz + 1))
+
     # End the alarm by removing the panel, which takes it out of CSM's registry.
     game.cmd("setblock %d %d %d minecraft:air" % panel)
     game.cmd("clear " + game.player)
@@ -453,6 +464,136 @@ def close_stops(game):
     return checks
 
 
+def reply_text(reply):
+    return "\n".join(reply.get("output", []) or [reply.get("error", "")])
+
+
+def commands(game):
+    """What /elevator says and does about heights, hidden buttons and fire recall."""
+    x, z, low, high = -300, 300, 100, 110
+    box = ((-308, low - 3, 288), (-292, high + 6, 304))
+    game.teleport(x + 0.5, high + 8, z - 12.5, fly=True)
+    game.wait_rendered(x, z, radius=32)
+    game.fill("minecraft:air", *box)
+    checks = []
+
+    def check(name, ok, detail=""):
+        checks.append(Check("commands." + name, ok, str(detail)[-200:]))
+
+    def clear():
+        game.fill("minecraft:air", *box)
+        game.wait_ticks(5)
+
+    def heights(options):
+        """The cabin floor and doorway heights an install says, and where its doors really are."""
+        text = reply_text(game.cmd("elevator install %d %d north %d %d size 3 3 3 %s" % (x, z, low, high, options)))
+        line = next((l for l in text.splitlines() if "Stop y=%d" % low in l), text)
+        doors = [y for y in range(low - 2, low + 6) if game.block_id(x, y, z - 4) == "movingelevators:elevator_door_block"]
+        return line, doors
+
+    line, doors = heights("")
+    check("install_stands_at_y_by_default", "block at y=99" in line and "stand at y=100" in line and doors == [100, 101], (line, doors))
+    line, doors = heights("level floor")
+    check("level_changes_an_existing_elevator", "block at y=100" in line and "stand at y=101" in line, line)
+    line, doors = heights("")
+    check("rerun_keeps_the_level", "block at y=100" in line, line)
+    clear()
+    line, doors = heights("level floor")
+    check("level_floor_puts_floor_at_y", "block at y=100" in line and "stand at y=101" in line and doors == [101, 102], (line, doors))
+    clear()
+    line, doors = heights("level floor offset 0 0 -1")
+    check("offset_outranks_level", "block at y=99" in line and doors == [100, 101], (line, doors))
+    clear()
+    reply = game.cmd("elevator install %d %d north %d %d size 99 3 3" % (x, z, low, high))
+    check("bad_size_places_nothing", not reply.get("succeeded") and game.block_id(x, low, z) == "minecraft:air", reply_text(reply))
+    reply = game.cmd("elevator install %d %d north %d %d level ceiling" % (x, z, low, high))
+    check("bad_level_refused", not reply.get("succeeded") and game.block_id(x, low, z) == "minecraft:air", reply_text(reply))
+
+    # A car standing at the lower stop, on a floor of iron.
+    heights("doors none")
+    game.fill("minecraft:iron_block", (x - 1, low - 1, z - 3), (x + 1, low - 1, z - 1))
+    game.wait_ticks(30)
+    at = lambda y: game.block_id(x, y - 1, z - 2) == "minecraft:iron_block"
+    lower = "%d %d %d" % (x, low, z)
+    upper = "%d %d %d" % (x, high, z)
+    press = lambda y, hit: game.server.call("server_activate_block", x=x, y=y, z=z, face="north", hitY=hit, settleTicks=20)
+
+    text = reply_text(game.cmd("elevator set %s controls hidden" % lower))
+    hidden = [game.te(x, y, z).get("showButtons") for y in (low, high)]
+    check("controls_hidden_on_every_floor", not any(hidden) and "2 controller" in text, (text, hidden))
+    press(low, 0.9)
+    check("hidden_button_does_nothing", at(low))
+    check("info_reports_hidden", "hidden on 2 of 2" in reply_text(game.cmd("elevator info " + lower)))
+    game.cmd("elevator set %s controls shown" % upper)
+    check("controls_shown_again", all(game.te(x, y, z).get("showButtons") for y in (low, high)))
+    press(low, 0.9)
+    arrived, _ = game.poll(lambda: at(high), 20)
+    check("shown_button_works", arrived)
+
+    panel = (x + 5, low, z)
+    where = "%d %d %d" % panel
+    game.cmd("setblock %s minecraft:stone" % where)
+    reply = game.cmd("elevator recall %s %s" % (lower, where))
+    check("recall_refuses_what_is_not_a_panel", not reply.get("succeeded") and "minecraft:stone" in reply_text(reply), reply_text(reply))
+    game.cmd("setblock %s csm:firealarmcontrolpanel" % where)
+    text = reply_text(game.cmd("elevator recall %s %s" % (lower, where)))
+    check("recall_pairs", ("returns to y=%d" % low) in text and where in text, text)
+    check("info_reports_recall", ("returns to y=%d" % low) in reply_text(game.cmd("elevator info " + upper)))
+    game.cmd("blockdata %s {a:1b}" % where)
+    arrived, _ = game.poll(lambda: at(low), 30)
+    check("recall_brings_the_car", arrived)
+    check("info_reports_service", "fire_recall" in reply_text(game.cmd("elevator info " + lower)))
+    # Unpaired while the alarm still sounds: released at once, and answers buttons again.
+    game.cmd("elevator recall %s off" % lower)
+    game.wait_ticks(5)
+    text = reply_text(game.cmd("elevator info " + lower))
+    check("recall_off_releases_the_car", "Service: normal" in text and "not paired" in text, text)
+    press(low, 0.9)
+    arrived, _ = game.poll(lambda: at(high), 20)
+    check("released_car_answers", arrived)
+    # An idle elevator's saved data is reused from one world save to the next, until it changes.
+    game.poll(lambda: "Service: normal" in reply_text(game.cmd("elevator info " + lower)), 5)
+    game.wait_ticks(260)  # past the wait at the floor, so that it is idle
+    saved = Path(__file__).resolve().parents[2] / "run/server/world/data/capabilities.dat"
+    names = []
+    for name in ("SavedOne", "SavedTwo"):
+        game.cmd("elevator set %s name %s" % (lower, name))
+        for _ in range(2):  # the second save is the one that reuses
+            game.wait_ticks(10)
+            game.cmd("save-all")
+        game.wait_ticks(20)
+        data = gzip.decompress(saved.read_bytes())
+        names.append((b"SavedOne" in data, b"SavedTwo" in data))
+    check("changes_reach_the_save", names == [(True, False), (False, True)], names)
+    check("recall_off_twice_refused", not game.cmd("elevator recall %s off" % lower).get("succeeded"))
+    clear()
+    return checks
+
+
+def cabin_fast_render(game):
+    """A door and a remote panel riding in a cabin are drawn where the cabin is, not a fraction of a
+    block off. Both use fast renderers, which the game collects into a batch drawn after the cabin's own
+    translation is gone. Three shots of a slow car; a gap between them and the floor is the fault."""
+    x, z, low, high = -300, 300, 100, 125
+    box = ((-308, low - 3, 288), (-292, high + 6, 304))
+    game.teleport(x + 0.5, low + 14, z - 10.5, fly=True)
+    game.wait_rendered(x, z, radius=32)
+    game.fill("minecraft:air", *box)
+    game.cmd("elevator install %d %d north %d %d size 3 3 3 doors none" % (x, z, low, high))
+    game.cmd("elevator set %d %d %d speed 0.1" % (x, low, z))
+    game.fill("minecraft:iron_block", (x - 1, low - 1, z - 3), (x + 1, low - 1, z - 1))
+    game.cmd("elevator door %d %d %d single north" % (x - 1, low, z - 3))
+    game.cmd("elevator panel button %d %d %d north with %d %d %d" % (x + 1, low, z - 3, x, low, z))
+    game.wait_ticks(40)
+    game.server.call("server_activate_block", x=x, y=low, z=z, face="north", hitY=0.9, settleTicks=30)
+    departed = game.block_id(x, low - 1, z - 2) == "minecraft:air"
+    for i in range(3):
+        game.screenshot("cabin_fast_%d" % i, (x + 0.5, low + 7, z - 9), (x + 0.5, low + 7, z), fov=70, settle_ms=0)
+    game.poll(lambda: game.block_id(x, high - 1, z - 2) == "minecraft:iron_block", 40)
+    game.fill("minecraft:air", *box)
+    return [Check("cabin_fast_render.departed", departed)]
+
+
 def city(game, doors="double", key="city"):
     """A district of idle elevators -- 100 shafts of four floors with double doorways, every chunk
     loaded and a player in the middle -- for what elevators cost the server when nothing happens."""
@@ -510,5 +651,109 @@ def city_no_doors(game):
     return city(game, doors="none", key="city_no_doors")
 
 
+def sample_mod(game, key, seconds=20):
+    """What this mod costs the server thread, in microseconds a tick, from a CPU sample's whole call
+    tree: under the world-tick handler that updates every elevator, and anywhere at all. A sampler
+    sees time rather than calls, so it also catches what the block-entity profiler does not time."""
+    import json
+    reply = game.server.call("game_cpu_sample", duration_seconds=seconds, interval_ms=1, top=25)
+    if isinstance(reply, str):
+        reply = json.JSONDecoder().raw_decode(reply)[0]
+    tree = json.loads(open(reply["file"], encoding="utf-8").read())
+    total = tree["tree"]["samples"]
+
+    def under(node, wanted):
+        """Samples at or below the topmost frames that match, so nested matches count once."""
+        if wanted(node["frame"]):
+            return node["samples"]
+        return sum(under(child, wanted) for child in node.get("children", []))
+
+    # Busy samples are this share of the time; a tick is 50 ms of it.
+    micros = (100 - reply["idlePercent"]) / 100 * 50000 / max(1, total)
+    m = game.metrics
+    m[key + ".server.elevator_micros_per_tick"] = round(micros * under(
+        tree["tree"], lambda f: "ElevatorGroupCapability" in f and "onTick" in f), 1)
+    m[key + ".server.mod_micros_per_tick"] = round(micros * under(
+        tree["tree"], lambda f: "com.supermartijn642.movingelevators" in f), 1)
+    m[key + ".server.busy_samples"] = total
+    m[key + ".server.cpu_sample_file"] = reply["file"]
+
+
+def district(game, x0, z0, count, pitch, floors, options):
+    """Installs count elevators, ten to a row, each with a cabin standing at its lowest floor: a
+    floor, two side walls and nobody aboard. Returns their columns, or None if any install failed."""
+    columns = [(x0 + pitch * (i % 10), z0 + pitch * (i // 10)) for i in range(count)]
+    for x, z in columns:
+        reply = game.cmd("elevator install %d %d north %s size 3 3 3 %s" % (x, z, " ".join(map(str, floors)), options))
+        if not reply.get("succeeded"):
+            return None
+    y = floors[0]
+    game.place([{"x": x + dx, "y": y - 1, "z": z - dz, "block": "minecraft:iron_block"}
+                for x, z in columns for dx in (-1, 0, 1) for dz in (1, 2, 3)]
+               + [{"x": x + dx, "y": y + dy, "z": z - dz, "block": "minecraft:stonebrick"}
+                  for x, z in columns for dx in (-1, 1) for dy in (0, 1) for dz in (1, 2, 3)])
+    return columns
+
+
+def city_cabins(game):
+    """The idle district again, but with a cabin in every shaft, none of which has ever moved. That is
+    a scripted build the day it is finished, and the one state in which an elevator has to look for
+    its own cabin."""
+    x0, z0, floors = -460, 340, (120, 124, 128, 132)
+    box = ((x0 - 4, floors[0] - 2, z0 - 8), (x0 + 60, floors[-1] + 6, z0 + 62))
+    game.teleport(x0 + 30.5, floors[-1] + 10, z0 + 30.5, yaw=0, pitch=60, fly=True)
+    game.wait_rendered(x0 + 30, z0 + 30, radius=48)
+    game.fill("minecraft:air", *box)
+    if district(game, x0, z0, 100, 6, floors, "doors double") is None:
+        return [Check("city_cabins.built", False)]
+    game.wait_ticks(200)
+    m = game.metrics
+    ticks = []
+    for _ in range(3):
+        time.sleep(5)
+        ticks.append(game.server.call("server_tick_stats")["last5s"]["meanMs"])
+    m["city_cabins.server.tick_mean_ms"] = sorted(ticks)[1]
+    sample_mod(game, "city_cabins")
+    game.fill("minecraft:air", *box)
+    return []
+
+
+def city_moving(game):
+    """Forty cars climbing a hundred blocks at once, each with an armour stand aboard: what elevators
+    cost the server while they move. At the lowest speed one trip outlasts the measurement."""
+    x0, z0, low, high = -460, 340, 120, 220
+    box = ((x0 - 4, low - 2, z0 - 8), (x0 + 60, high + 6, z0 + 32))
+    game.teleport(x0 + 30.5, high + 10, z0 + 12.5, yaw=0, pitch=60, fly=True)
+    game.wait_rendered(x0 + 30, z0 + 12, radius=48)
+    game.fill("minecraft:air", *box)
+    columns = district(game, x0, z0, 40, 6, (low, high), "doors none")
+    if columns is None:
+        return [Check("city_moving.built", False)]
+    for x, z in columns:
+        game.cmd("elevator set %d %d %d speed 0.1" % (x, low, z))
+        game.cmd("summon minecraft:armor_stand %.1f %d %.1f {Tags:[\"me_rider\"]}" % (x + 0.5, low, z - 1.5))
+    # Power reaches a controller through the block behind it, all of them in the same tick.
+    game.place([{"x": x, "y": high, "z": z + 1, "block": "minecraft:redstone_block"} for x, z in columns])
+    game.wait_ticks(60)
+    moving = lambda: sum(game.block_id(x, low - 1, z - 2) == "minecraft:air" for x, z in columns)
+    checks = [Check("city_moving.all_departed", moving() == len(columns), "%d of %d" % (moving(), len(columns)))]
+    m = game.metrics
+    ticks = []
+    for _ in range(2):
+        time.sleep(5)
+        ticks.append(game.server.call("server_tick_stats")["last5s"]["meanMs"])
+    m["city_moving.server.tick_mean_ms"] = round(sum(ticks) / 2, 3)
+    sample_mod(game, "city_moving", 15)
+    arrived, _ = game.poll(lambda: all(game.block_id(x, high - 1, z - 2) == "minecraft:iron_block" for x, z in columns), 60, 2)
+    checks.append(Check("city_moving.all_arrived", arrived is True))
+    riders = game.cmd("execute @e[tag=me_rider,x=%d,y=%d,z=%d,dx=70,dy=6,dz=40] ~ ~ ~ testfor @s" % (x0 - 4, high - 1, z0 - 8))
+    up = len([l for l in riders.get("output", []) if "Found" in l])
+    checks.append(Check("city_moving.riders_carried", up == len(columns), "%d of %d; %s" % (up, len(columns), str(riders)[:120])))
+    game.cmd("kill @e[tag=me_rider]")
+    game.fill("minecraft:air", *box)
+    return checks
+
+
 ORDER = [adoption, idle, hall_call_and_doors, obstruction, redstone, rides, fire_recall_blocked,
-         screenshots, moving_cabin_render, performance, panel_performance, close_stops, city, city_no_doors]
+         screenshots, moving_cabin_render, performance, panel_performance, close_stops, commands, cabin_fast_render,
+         city, city_no_doors, city_cabins, city_moving]

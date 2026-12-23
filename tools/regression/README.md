@@ -35,11 +35,15 @@ writes a `diff_*.png` beside each of the later run's screenshots, changed pixels
 | `obstruction` | a door with someone standing in it stays open, then closes once they leave |
 | `redstone` | power opens a doorway with no cabin, by neighbour update and by a direct block write |
 | `rides` | a survival rider goes up and down floor by floor: arrives, stays on the cabin floor, unhurt, settles without bouncing, doors open |
-| `fire_recall_blocked` | a recalled car does not move while its recall floor is blocked, and leaves within 1.5 s once cleared |
+| `fire_recall_blocked` | a recalled car does not move while its recall floor is blocked, leaves within 1.5 s once cleared, and cannot be sent away by a button or redstone. Run straight after `hall_call_and_doors` it waits out that scene's stop first, and the 1.5 s check fails |
 | `screenshots` | fixed views of every renderer, for diffing |
 | `performance` | a 1,140-door district: server door ticking, tick time, client frame work (medians of three) |
 | `close_stops` | stops three blocks apart with a 3-high cabin: a taller cabin is refused, each landing's call panel and indicator serve their own landing, and the lower doorway opens top and bottom |
+| `commands` | `/elevator`: the heights `install` gives and `level`, requests refused before anything is placed, `set controls`, `recall`, and that a changed elevator reaches the world save |
+| `cabin_fast_render` | three pictures of a door and a remote panel riding in a cabin. Look at them: both must stand on the cabin's floor |
 | `city` | 100 idle elevators of four floors with doorways, built by `/elevator install`: server tick, door and controller ticking (medians of three), section profile and a CPU sample |
+| `city_cabins` | 100 idle elevators with real cabins that have never moved: server tick and a CPU sample |
+| `city_moving` | 40 cars climbing 100 blocks with a passenger each: all leave, arrive and still carry their passenger; server tick and a CPU sample |
 | `city_no_doors` | the same district without doorways, to split the client's block-entity time between controllers and doors |
 
 What the mod costs a server and a client at city scale, and which fixes that led to, is recorded

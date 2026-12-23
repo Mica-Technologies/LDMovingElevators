@@ -5,6 +5,9 @@ reading code, and which improvements were taken. Modelled on City Super Mod's pe
 measure the unmodified build first, mark every finding as measured or argued, fix one thing at a
 time with a before and after, and keep a list of what was not taken and why.
 
+**Read the [2026-12-22 round](#second-round-2026-12-22) first.** It has figures from a live server,
+and they overturn this round's main conclusion about the server.
+
 Recorded 2026-12-06 on `forge-1.12`. The baseline is HEAD `5f06fff4`, unmodified apart from the
 harness itself. The "after" build is that HEAD plus the fixes below. Both builds ran on the dev
 dedicated server with the dev client joined (`launch.py start`), and each was measured with
@@ -106,6 +109,50 @@ was estimated from the code and not measured.
   care over shading and a same-session screenshot comparison.
 - **C2, C3.** One `AxisAlignedBB` per fixture per frame, and one per door collision query: too
   small to measure against the noise here.
+
+## Second round, 2026-12-22
+
+### What a live server showed
+
+Ten CPU samples of 25 s each from a live city server (23,949 busy samples, mean tick 21.4 ms):
+
+| Where | µs/tick |
+|---|---|
+| Elevator tick handler, everything below included | 1,283 |
+| ... going round the elevators and deciding nothing was due (self time) | about 860 |
+| ... looking for people in the cabin, mostly asking whether chunks are loaded | 231 |
+| ... copying the set of sounding fire alarm panels, for each elevator that asked | 217 |
+| Writing every elevator for the world save, averaged (every 45 s, so about 90 ms at once) | 102 |
+| Door blocks | 52 |
+
+The first round measured 100 loaded elevators and found the handler too small to see. It was right about
+those and wrong about a server: **the cost grows with every elevator ever built, loaded or not**, and
+with thousands of them it is mostly the processor waiting for memory, one elevator after another. The
+exact number on that server is not known; the shape of the profile is reproduced by about 3,000.
+
+### Fixes
+
+The first three were measured with a temporary timer that switched between old and new behaviour every
+100 ticks in one session, with 102 real elevators and 3,000 in-memory copies of them in unloaded
+chunks. Medians.
+
+| ID | What | Before | After |
+|---|---|---|---|
+| S2, S7 | A parked elevator with nothing going on is updated every 5 ticks, or every 40 where nothing of it is loaded, going by a schedule kept apart from the elevators. `ElevatorGroup.wake()` ends that early. No entity search for an unloaded cabin | 351 µs/tick with the district loaded, 274 without | 56 and 32 |
+| S8 | A parked elevator keeps what it was last saved as until something about it changes | 1.58 ms a save | 0.17 ms |
+| S9 | One copy of the sounding panels for the whole dimension, for 10 ticks | 217 µs/tick (live) | not measured apart; at most one copy every 10 ticks |
+| S3 | Rider collision on plain numbers, with no temporary objects. Compared with the old code on 6,000,000 random and edge cases: identical | 100 moving cars with a passenger each: about 700 µs/tick, 565 of it collision | about 480, 324 |
+| C1 | Button faces in Forge's shared batch | 400 faces 0.48 ms a frame | 0.19 |
+
+Trying S2 without the schedule (visiting each elevator, and returning at once if nothing was due) only
+took 350 to about 310: reaching the elevator is what costs.
+
+**What S7 and S8 ask of new code:** anything `update` counts down or waits for belongs in `isQuiet()`,
+a periodic check has to run at a multiple of `QUIET_INTERVAL`, and a change to anything `write` saves
+has to go through `markChanged()` or `wake()`, or the save keeps the old value. The `commands` scenario
+checks one such change.
+
+Still to do: a live profile with this release, to replace the estimates.
 
 ## Re-running
 
