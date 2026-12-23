@@ -7,6 +7,8 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
+import java.util.Set;
+
 /**
  * The only place in this mod that names a City Super Mod type.
  * <p>
@@ -59,15 +61,14 @@ public class CsmCompat {
     }
 
     /**
-     * Whether the fire alarm panel at this position is sounding.
+     * Every fire alarm panel sounding in this world, as a copy that later alarms do not change.
      * <p>
-     * Spelled as a set membership test because that is the shape CSM offers; there is no
-     * predicate taking a panel position. The set is empty whenever nothing in the dimension is
-     * alarming, which is almost always, so this costs very little. The dimension comes from the world
-     * passed in, so a panel position from another dimension cannot match.
+     * CSM copies its set for every call, so ask once and share the answer:
+     * {@link com.supermartijn642.movingelevators.elevator.ElevatorGroupCapability#isFireAlarmActiveAt}.
+     * Later releases can be asked about one panel, but not the one this is built against.
      */
-    public static boolean isFireAlarmActiveAt(World level, BlockPos panelPos){
-        return CsmFireAlarmQuery.getActiveFireAlarmPanels(level).contains(panelPos);
+    public static Set<BlockPos> getSoundingFireAlarmPanels(World level){
+        return CsmFireAlarmQuery.getActiveFireAlarmPanels(level);
     }
 
     /** Whether the block at this position is a fire alarm panel, the only thing that can sound one. */

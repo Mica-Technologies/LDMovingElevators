@@ -2,6 +2,7 @@ package com.supermartijn642.movingelevators.elevator;
 
 import com.google.common.collect.Multimap;
 import com.google.common.collect.MultimapBuilder;
+import com.supermartijn642.movingelevators.compat.CsmCompat;
 import com.supermartijn642.movingelevators.MovingElevators;
 import com.supermartijn642.movingelevators.blocks.ControllerBlockEntity;
 import com.supermartijn642.movingelevators.packets.PacketAddElevatorGroup;
@@ -31,9 +32,11 @@ import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Created 11/7/2020 by SuperMartijn642
@@ -256,22 +259,82 @@ public class ElevatorGroupCapability {
             this.removeGroup(pos);
     }
 
-    /** The groups to update each tick, or null when they have changed since it was built. */
+    /** The groups to update, or null when they have changed since it was built. */
     private ElevatorGroup[] tickList;
+    /**
+     * For each group of {@link #tickList}, {@link #AWAKE} to update it every tick, or else the tick to
+     * update it at, modulo {@link ElevatorGroup#UNLOADED_INTERVAL}.
+     */
+    private byte[] schedule;
+    static final byte AWAKE = -1;
+    /** The tick each group was last updated at. */
+    private int[] updatedAt;
+    private int ticks;
 
     /**
      * Mica: walks its own copy of the groups. An update can load a chunk -- a car setting off or
      * arriving where nobody is looks at the blocks there -- and loading a chunk re-checks the elevators
      * in it, which removes one whose controllers have gone. Removing from the map while walking it
      * stops the server with a ConcurrentModificationException.
+     * <p>
+     * Mica: leaves quiet elevators alone between their periodic checks, without so much as touching
+     * them. A city has thousands, scattered over memory, and fetching each one cost more than anything
+     * it then did; the schedule is a few kilobytes in one piece.
      */
     public void tick(){
+        this.ticks++;
         if(this.tickList == null)
-            this.tickList = this.groups.values().toArray(new ElevatorGroup[0]);
-        for(ElevatorGroup group : this.tickList)
+            this.buildTickList();
+        // An update may have the list built anew; this pass finishes the one it started.
+        ElevatorGroup[] groups = this.tickList;
+        byte[] schedule = this.schedule;
+        int[] updatedAt = this.updatedAt;
+        int now = this.ticks % ElevatorGroup.UNLOADED_INTERVAL;
+        for(int i = 0; i < groups.length; i++){
+            if(schedule[i] != AWAKE && schedule[i] != now)
+                continue;
+            ElevatorGroup group = groups[i];
             // Without floors it was removed earlier in this same pass.
-            if(group.getFloorCount() > 0)
-                group.update();
+            if(group.getFloorCount() == 0)
+                continue;
+            int elapsed = this.ticks - updatedAt[i];
+            updatedAt[i] = this.ticks;
+            group.update(elapsed);
+            schedule[i] = group.isQuiet() ? (byte)((this.ticks + group.ticksUntilDue()) % ElevatorGroup.UNLOADED_INTERVAL) : AWAKE;
+        }
+    }
+
+    private void buildTickList(){
+        this.tickList = this.groups.values().toArray(new ElevatorGroup[0]);
+        this.schedule = new byte[this.tickList.length];
+        this.updatedAt = new int[this.tickList.length];
+        for(int i = 0; i < this.tickList.length; i++){
+            // All awake to begin with. One that was waiting is a few ticks behind in its own count,
+            // which only moves its periodic checks.
+            this.schedule[i] = AWAKE;
+            this.updatedAt[i] = this.ticks - 1;
+            this.tickList[i].setSchedule(this.schedule, i);
+        }
+    }
+
+    private Set<BlockPos> soundingPanels = Collections.emptySet();
+    private int soundingPanelsTick = -SOUNDING_PANELS_INTERVAL;
+    /** How long one answer serves, in ticks. Each elevator asks every two seconds, so this adds little. */
+    private static final int SOUNDING_PANELS_INTERVAL = 10;
+
+    /**
+     * Whether the fire alarm panel at this position is sounding. Only call with City Super Mod installed.
+     * <p>
+     * Mica: asked once for the whole dimension and shared. City Super Mod answers each question with a
+     * fresh copy of its set, and with every elevator of a city asking for itself that was as costly as
+     * all of the elevators' overload checks together.
+     */
+    public boolean isFireAlarmActiveAt(BlockPos panelPos){
+        if(this.ticks - this.soundingPanelsTick >= SOUNDING_PANELS_INTERVAL){
+            this.soundingPanels = CsmCompat.getSoundingFireAlarmPanels(this.level);
+            this.soundingPanelsTick = this.ticks;
+        }
+        return this.soundingPanels.contains(panelPos);
     }
 
     public void updateGroup(ElevatorGroup group){
@@ -316,6 +379,8 @@ public class ElevatorGroupCapability {
             return;
         for(ElevatorGroup group : new ArrayList<>(this.groupsPerChunk.get(chunk.getPos()))){ // Groups may be removed during validation, hence create a copy of the list
             group.validateControllersExist(chunk);
+            // Its checks were spaced out while it was unloaded.
+            group.wake();
             if(group.getFloorCount() == 0)
                 this.removeGroup(new ElevatorGroupPosition(group.x, group.z, group.facing));
         }

@@ -14,7 +14,6 @@ import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
-import com.supermartijn642.movingelevators.compat.CsmCompat;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
@@ -367,8 +366,9 @@ public class ElevatorGroup {
         this.tickCounter = Math.floorMod((x * 31 + z) * 31 + facing.getHorizontalIndex(), 840);
     }
 
-    public void update(){
-        this.tickCounter++;
+    /** @param elapsed the ticks since this was last called: more than one only after {@link #isQuiet()} */
+    public void update(int elapsed){
+        this.tickCounter += elapsed;
         this.cageChecks = 0;
         if(!this.level.isRemote && this.pendingDing > 0 && --this.pendingDing == 0)
             this.playAtCabin(this.pendingChime);
@@ -455,6 +455,66 @@ public class ElevatorGroup {
         }
     }
 
+    /** Every periodic check of a parked elevator falls on a multiple of this many ticks. */
+    private static final int QUIET_INTERVAL = 5;
+    /**
+     * The same where nothing of the elevator is loaded. Nobody can be aboard, no comparator is there to
+     * be told, and only a fire alarm still concerns it. A multiple of every interval that is checked.
+     */
+    static final int UNLOADED_INTERVAL = ALARM_POLL_INTERVAL;
+
+    /**
+     * Mica: whether nothing is going on that has to be looked at every tick. That is nearly every
+     * elevator of a city, nearly all of the time, loaded or not, and visiting each of them on every tick
+     * just to find nothing due was most of what this mod cost a live server. Such an elevator is only
+     * updated when a periodic check can be due, see {@link ElevatorGroupCapability#tick()}, and
+     * {@link #wake()} ends that early.
+     * <p>
+     * Anything added to {@link #update(int)} that counts down or waits has to be named here too, and a
+     * new periodic check has to run at a multiple of {@link #QUIET_INTERVAL}.
+     */
+    boolean isQuiet(){
+        return !this.level.isRemote && !this.isMoving && !this.shouldBeSynced && this.dwellCounter <= 0 && this.pendingDing <= 0 && this.alarmTicks <= 0
+            && !this.overloaded && !this.recalling && this.emergencyState == EmergencyState.NONE && this.callQueue.isEmpty();
+    }
+
+    /** @return how many ticks from now the next periodic check can be due, from 1 to {@link #UNLOADED_INTERVAL} */
+    int ticksUntilDue(){
+        // The controllers are all in one column.
+        int interval = this.isCabinColumnLoaded() || this.level.isBlockLoaded(this.getPos(0)) ? QUIET_INTERVAL : UNLOADED_INTERVAL;
+        return interval - this.tickCounter % interval;
+    }
+
+    /** Whether any chunk the cabin is in is loaded, going by two opposite corners. */
+    private boolean isCabinColumnLoaded(){
+        BlockPos corner = this.getCageAnchorBlockPos(0);
+        return this.level.isBlockLoaded(corner) || this.level.isBlockLoaded(corner.add(this.cageSizeX - 1, 0, this.cageSizeZ - 1));
+    }
+
+    /** Where {@link ElevatorGroupCapability#tick()} keeps when to update this next, and this one's place in it. */
+    private byte[] schedule;
+    private int scheduleIndex;
+    /** What a quiet elevator was last saved as, until something about it changes. */
+    private NBTTagCompound savedWhileQuiet;
+
+    void setSchedule(byte[] schedule, int index){
+        this.schedule = schedule;
+        this.scheduleIndex = index;
+    }
+
+    /** Has this updated on the next tick, whatever it was waiting for, and written afresh by the next save. */
+    void wake(){
+        this.savedWhileQuiet = null;
+        if(this.schedule != null)
+            this.schedule[this.scheduleIndex] = ElevatorGroupCapability.AWAKE;
+    }
+
+    /** Something that is saved or shown to players is different: sends it, and {@link #wake() wakes} this. */
+    private void markChanged(){
+        this.shouldBeSynced = true;
+        this.wake();
+    }
+
     /**
      * Dispatches the cabin to the next outstanding call. Server-side only: the queue is authoritative
      * on the server and reaches clients through {@link #write()}.
@@ -505,7 +565,7 @@ public class ElevatorGroup {
     /** Puts out both arrows at a landing, for the paths that discard the call entirely. */
     private void clearHallCalls(int yLevel){
         if(this.callDirections.remove(yLevel) != null)
-            this.shouldBeSynced = true;
+            this.markChanged();
     }
 
     /**
@@ -548,7 +608,7 @@ public class ElevatorGroup {
         this.targetY = best;
         // Clients drive their own copy of the movement from targetY, so a diversion they are not
         // told about would leave the cabin visibly in the wrong place until the next resync.
-        this.shouldBeSynced = true;
+        this.markChanged();
     }
 
     /**
@@ -617,7 +677,7 @@ public class ElevatorGroup {
             // button that visibly does nothing. Pressing the second arrow while the cabin is already
             // on its way changes nothing else -- queueCall returns early because the floor is already
             // the target -- so this was the only path by which that press could ever be seen.
-            this.shouldBeSynced = true;
+            this.markChanged();
         }
 
         // Queued rather than dispatched whenever the cabin cannot set off now. Attempting anyway meant
@@ -691,6 +751,7 @@ public class ElevatorGroup {
         if(pickupY == destinationY || !this.acceptsHallCalls())
             return;
         this.bankedDestinations.computeIfAbsent(pickupY, y -> new LinkedHashSet<>()).add(destinationY);
+        this.wake();
         this.onHallCall(pickupY, destinationY > pickupY, requester);
         // Destinations are otherwise only picked up on arrival, and a hall call for the floor the
         // cabin is already standing on does not produce an arrival -- it just opens the doors. Without
@@ -717,7 +778,7 @@ public class ElevatorGroup {
         // Keep identifying itself now it is standing here: en route the pending call did that, and it
         // has just been consumed.
         this.announcingFloor = yLevel;
-        this.shouldBeSynced = true;
+        this.markChanged();
         return true;
     }
 
@@ -806,7 +867,7 @@ public class ElevatorGroup {
             this.callDirections.remove(yLevel);
         else
             this.callDirections.put(yLevel, remaining);
-        this.shouldBeSynced = true;
+        this.markChanged();
     }
 
     /**
@@ -819,7 +880,7 @@ public class ElevatorGroup {
         if(this.isMoving && yLevel == this.targetY)
             return;
         if(this.callQueue.add(yLevel))
-            this.shouldBeSynced = true;
+            this.markChanged();
     }
 
     /**
@@ -849,6 +910,7 @@ public class ElevatorGroup {
         if(this.alarmTicks <= 0)
             this.alarmStrikeCounter = 0;
         this.alarmTicks = ALARM_HOLD_TICKS;
+        this.wake();
     }
 
     public boolean isAlarmRinging(){
@@ -1072,7 +1134,7 @@ public class ElevatorGroup {
         if(best == Integer.MIN_VALUE)
             return;
         this.targetY = best;
-        this.shouldBeSynced = true;
+        this.markChanged();
     }
 
     /** Whether the cabin's volume at a floor is empty. The cabin is out of the world while it travels,
@@ -1093,7 +1155,7 @@ public class ElevatorGroup {
         this.targetY = this.nearestFloorTo(this.currentY);
         this.speed = Math.min(this.speed, EMERGENCY_SPEED);
         this.playAtCabin(ElevatorSoundScheme.Moment.OBSTRUCTED);
-        this.shouldBeSynced = true;
+        this.markChanged();
     }
 
     private int nearestFloorTo(double y){
@@ -1135,7 +1197,7 @@ public class ElevatorGroup {
         this.callDirections.clear();
         this.bankedDestinations.clear();
         this.requestDoorClose(this.targetY);
-        this.shouldBeSynced = true;
+        this.markChanged();
     }
 
     /**
@@ -1168,7 +1230,7 @@ public class ElevatorGroup {
 
     public void setServiceMode(ServiceMode mode){
         this.serviceMode = mode == null ? ServiceMode.NORMAL : mode;
-        this.shouldBeSynced = true;
+        this.markChanged();
     }
 
     public boolean isOutOfService(){
@@ -1206,7 +1268,7 @@ public class ElevatorGroup {
     public void setAlarmPanel(BlockPos panelPos, int recallFloorY){
         this.alarmPanelPos = panelPos;
         this.recallFloorY = recallFloorY;
-        this.shouldBeSynced = true;
+        this.markChanged();
     }
 
     /**
@@ -1237,7 +1299,8 @@ public class ElevatorGroup {
             // Fire only. A storm warning tells the people in a building to go and shelter, which they
             // need working lifts to do -- taking the lifts away is the opposite of helping. Recall is
             // a fire measure specifically, and the alarm sounding for anything else is not its cue.
-            this.recalling = CsmCompat.isFireAlarmActiveAt(this.level, this.alarmPanelPos);
+            ElevatorGroupCapability groups = ElevatorGroupCapability.get(this.level);
+            this.recalling = groups != null && groups.isFireAlarmActiveAt(this.alarmPanelPos);
             // The alarm ending restores whatever the mode was before it, rather than assuming normal.
             // An elevator somebody deliberately took out of service must not quietly come back just
             // because a fire alarm ran and stopped.
@@ -1253,7 +1316,7 @@ public class ElevatorGroup {
                     this.callDirections.clear();
                     this.bankedDestinations.clear();
                 }
-                this.shouldBeSynced = true;
+                this.markChanged();
             }
         }
         if(!this.recalling || this.isMoving || this.emergencyState != EmergencyState.NONE)
@@ -1343,6 +1406,11 @@ public class ElevatorGroup {
     private int occupancyTick = Integer.MIN_VALUE, cachedOccupancy;
 
     private int countCabinOccupancy(){
+        // Mica: nobody is aboard a cabin where nothing is loaded. The entity search comes to the same
+        // answer, but only after asking about every chunk around the cabin, and most of a city's
+        // elevators are out of everybody's sight.
+        if(!this.isCabinColumnLoaded())
+            return 0;
         Vec3d anchor = this.getCageAnchorPos(this.currentY);
         AxisAlignedBB cabin = new AxisAlignedBB(anchor.x, anchor.y, anchor.z,
             anchor.x + this.cageSizeX, anchor.y + this.cageSizeY, anchor.z + this.cageSizeZ);
@@ -1384,7 +1452,7 @@ public class ElevatorGroup {
             boolean over = this.getCabinOccupancy() > this.getCabinCapacity();
             if(over != this.overloaded){
                 this.overloaded = over;
-                this.shouldBeSynced = true;
+                this.markChanged();
             }
         }
         if(!this.overloaded || this.isMoving)
@@ -1415,7 +1483,7 @@ public class ElevatorGroup {
         this.doorHoldTicks.put(this.targetY, emergencyHoldTicks());
         this.requestDoorOpen(this.targetY);
         this.playAtCabin(ElevatorSoundScheme.Moment.OBSTRUCTED);
-        this.shouldBeSynced = true;
+        this.markChanged();
     }
 
     /**
@@ -1439,7 +1507,7 @@ public class ElevatorGroup {
     public void setName(String name){
         String trimmed = name == null ? null : name.trim();
         this.name = trimmed == null || trimmed.isEmpty() ? null : trimmed;
-        this.shouldBeSynced = true;
+        this.markChanged();
     }
 
     public boolean isCabinMusicEnabled(){
@@ -1448,7 +1516,7 @@ public class ElevatorGroup {
 
     public void setCabinMusicEnabled(boolean enabled){
         this.cabinMusicEnabled = enabled;
-        this.shouldBeSynced = true;
+        this.markChanged();
     }
 
     /**
@@ -1480,12 +1548,12 @@ public class ElevatorGroup {
 
     public void setSoundScheme(ElevatorSoundScheme scheme){
         this.soundScheme = scheme == null ? ElevatorSoundScheme.STANDARD : scheme;
-        this.shouldBeSynced = true;
+        this.markChanged();
     }
 
     public void setSoundsEnabled(boolean soundsEnabled){
         this.soundsEnabled = soundsEnabled;
-        this.shouldBeSynced = true;
+        this.markChanged();
     }
 
     /**
@@ -1591,7 +1659,7 @@ public class ElevatorGroup {
             for(BlockPos pos : this.comparatorListeners.getOrDefault(this.targetY, Collections.emptySet()))
                 if(this.level.isBlockLoaded(pos))
                     this.level.updateComparatorOutputLevel(pos, this.level.getBlockState(pos).getBlock());
-            this.shouldBeSynced = true;
+            this.markChanged();
             Vec3d soundPos = this.getCageAnchorPos(this.targetY).addVector(this.cageSizeX / 2d, this.cageSizeY / 2d, this.cageSizeZ / 2d);
             if(this.soundsEnabled){
                 this.playAt(soundPos, ElevatorSoundScheme.Moment.ARRIVED);
@@ -1643,6 +1711,7 @@ public class ElevatorGroup {
 
         this.cage = cage;
         this.isMoving = true;
+        this.wake();
         if(!this.level.isRemote)
             this.seedRiders(currentY);
         this.cageChanged = true;
@@ -1872,7 +1941,7 @@ public class ElevatorGroup {
         // a controller broken mid-trip merely changes where the cabin ends up.
         if(this.isMoving && this.targetY == removedY && !this.floors.isEmpty()){
             this.targetY = this.nearestFloorTo(this.currentY);
-            this.shouldBeSynced = true;
+            this.markChanged();
         }
         if(this.floors.isEmpty()){
             if(this.isMoving){
@@ -1883,7 +1952,7 @@ public class ElevatorGroup {
                 });
             }
         }else
-            this.shouldBeSynced = true;
+            this.markChanged();
     }
 
     /** @return whether a floor was added -- Mica: so a controller re-joining after a chunk load is not counted as a change */
@@ -1906,7 +1975,7 @@ public class ElevatorGroup {
             this.floorData.add(floorData);
         }
         this.layoutChanged();
-        this.shouldBeSynced = true;
+        this.markChanged();
         return true;
     }
 
@@ -1918,7 +1987,7 @@ public class ElevatorGroup {
         if(!Objects.equals(name, data.name) || color != data.color){
             data.name = name;
             data.color = color;
-            this.shouldBeSynced = true;
+            this.markChanged();
         }
     }
 
@@ -1951,7 +2020,7 @@ public class ElevatorGroup {
 
     public void setTargetSpeed(double targetSpeed){
         this.targetSpeed = targetSpeed;
-        this.shouldBeSynced = true;
+        this.markChanged();
     }
 
     public int getCageSideOffset(){
@@ -1990,7 +2059,7 @@ public class ElevatorGroup {
         if(this.canIncreaseCageSideOffset()){
             this.cageSideOffset++;
             this.footprintChanged();
-            this.shouldBeSynced = true;
+            this.markChanged();
         }
     }
 
@@ -2002,7 +2071,7 @@ public class ElevatorGroup {
         if(this.canDecreaseCageSideOffset()){
             this.cageSideOffset--;
             this.footprintChanged();
-            this.shouldBeSynced = true;
+            this.markChanged();
         }
     }
 
@@ -2021,7 +2090,7 @@ public class ElevatorGroup {
         if(this.canIncreaseCageDepthOffset()){
             this.cageDepthOffset++;
             this.footprintChanged();
-            this.shouldBeSynced = true;
+            this.markChanged();
         }
     }
 
@@ -2033,7 +2102,7 @@ public class ElevatorGroup {
         if(this.canDecreaseCageDepthOffset()){
             this.cageDepthOffset--;
             this.footprintChanged();
-            this.shouldBeSynced = true;
+            this.markChanged();
         }
     }
 
@@ -2060,7 +2129,7 @@ public class ElevatorGroup {
         if(this.canIncreaseCageHeightOffset()){
             this.cageHeightOffset++;
             this.layoutChanged();
-            this.shouldBeSynced = true;
+            this.markChanged();
         }
     }
 
@@ -2072,7 +2141,7 @@ public class ElevatorGroup {
         if(this.canDecreaseCageHeightOffset()){
             this.cageHeightOffset--;
             this.layoutChanged();
-            this.shouldBeSynced = true;
+            this.markChanged();
         }
     }
 
@@ -2091,7 +2160,7 @@ public class ElevatorGroup {
             else
                 this.cageSizeX++;
             this.footprintChanged();
-            this.shouldBeSynced = true;
+            this.markChanged();
         }
     }
 
@@ -2110,7 +2179,7 @@ public class ElevatorGroup {
             else if(this.cageSideOffset < -2 - (this.facing == EnumFacing.NORTH || this.facing == EnumFacing.WEST ? (int)Math.ceil((this.getCageWidth() - 1) / 2f) : (this.getCageWidth() - 1) / 2))
                 this.cageSideOffset = -2 - (this.facing == EnumFacing.NORTH || this.facing == EnumFacing.WEST ? (int)Math.ceil((this.getCageWidth() - 1) / 2f) : (this.getCageWidth() - 1) / 2);
             this.footprintChanged();
-            this.shouldBeSynced = true;
+            this.markChanged();
         }
     }
 
@@ -2129,7 +2198,7 @@ public class ElevatorGroup {
             else
                 this.cageSizeZ++;
             this.footprintChanged();
-            this.shouldBeSynced = true;
+            this.markChanged();
         }
     }
 
@@ -2144,7 +2213,7 @@ public class ElevatorGroup {
             else
                 this.cageSizeZ--;
             this.footprintChanged();
-            this.shouldBeSynced = true;
+            this.markChanged();
         }
     }
 
@@ -2182,7 +2251,7 @@ public class ElevatorGroup {
         if(!this.isMoving && this.canIncreaseCageHeight()){
             this.cageSizeY++;
             this.layoutChanged();
-            this.shouldBeSynced = true;
+            this.markChanged();
         }
     }
 
@@ -2196,7 +2265,7 @@ public class ElevatorGroup {
             if(this.cageHeightOffset < -this.cageSizeY)
                 this.cageHeightOffset = -this.cageSizeY;
             this.layoutChanged();
-            this.shouldBeSynced = true;
+            this.markChanged();
         }
     }
 
@@ -2296,7 +2365,7 @@ public class ElevatorGroup {
             boolean isCageAvailable = ElevatorCage.canCreateCage(this.level, this.getCageAnchorBlockPos(this.getFloorYLevel(floor)), this.cageSizeX, this.cageSizeY, this.cageSizeZ, requester);
             this.cageChecks++;
             if(isCageAvailable != floorData.isCageAvailable)
-                this.shouldBeSynced = true;
+                this.markChanged();
             floorData.isCageAvailable = isCageAvailable;
             floorData.lastCageCheck = this.tickCounter;
         }
@@ -2424,6 +2493,18 @@ public class ElevatorGroup {
 
     /** @param forClient see {@link ElevatorCage#write(boolean)} */
     public NBTTagCompound write(boolean includeCage, boolean forClient){
+        // Mica: the world is saved every 45 seconds by some servers, with every elevator in it, and
+        // building all of that afresh held the tick up for a tenth of a second. An elevator that has
+        // been quiet since the last save is the same as it was. Nobody writes to the tag afterwards.
+        boolean keep = includeCage && !forClient && this.isQuiet();
+        if(keep && this.savedWhileQuiet != null)
+            return this.savedWhileQuiet;
+        NBTTagCompound compound = this.writeAfresh(includeCage, forClient);
+        this.savedWhileQuiet = keep ? compound : null;
+        return compound;
+    }
+
+    private NBTTagCompound writeAfresh(boolean includeCage, boolean forClient){
         NBTTagCompound compound = new NBTTagCompound();
         compound.setBoolean("isMoving", this.isMoving);
         // Written unconditionally: while stopped this is where the cabin came to rest, which is the
