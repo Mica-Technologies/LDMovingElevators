@@ -47,6 +47,10 @@ public class RemoteControllerBlockEntity extends ElevatorInputBlockEntity {
             // notified neighbours every 40 ticks for nothing.
             if(!this.world.isRemote && group != this.lastGroup){
                 this.world.updateComparatorOutputLevel(this.pos, this.getBlockState().getBlock());
+                // Mica: and stop listening to the elevator it was linked to before, which otherwise
+                // went on refreshing comparators around this block for as long as it existed.
+                if(this.lastGroup != null)
+                    this.lastGroup.removeComparatorListener(this.pos);
                 if(group != null)
                     group.addComparatorListener(this.getFloorLevel(), this.pos);
                 this.lastGroup = group;
@@ -172,6 +176,9 @@ public class RemoteControllerBlockEntity extends ElevatorInputBlockEntity {
     }
 
     public void onBreak(){
+        // Mica: the elevator it registered with, which is not always the one it is linked to now.
+        if(this.lastGroup != null)
+            this.lastGroup.removeComparatorListener(this.pos);
         ElevatorGroup group = this.getGroup();
         if(group != null)
             group.removeComparatorListener(this.pos);

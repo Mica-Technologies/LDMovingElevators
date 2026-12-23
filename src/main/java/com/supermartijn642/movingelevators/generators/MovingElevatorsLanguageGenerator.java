@@ -118,7 +118,7 @@ public class MovingElevatorsLanguageGenerator extends LanguageGenerator {
         // The /elevator command. Read by players' clients as usual, and by the command itself on the
         // server for senders that cannot translate -- see commands/Replies.
         String command = "commands.movingelevators.elevator.";
-        this.translation(command + "usage", "/elevator install <x> <z> <facing> <y>[:<name>]... [size <w> <d> <h>] [offset <s> <d> <h>] [name <text>] [doors double|single|none] [callpanels] [replace] | floors <x> <z> <facing> <y>[:<name>]... [replace] | cabin <controller x y z> [size <w> <d> <h>] [offset <s> <d> <h>] | set <controller x y z> name [text]|speed <n>|sound <scheme>|music on|off | floor <controller x y z> name [text]|color <dye> | doors <controller x y z> [double|single] [replace] | door <x y z> [double|single] [<facing>] [replace] | panel <type> <x y z> [<facing>] [with <controller x y z>]... [replace] | info <controller x y z>");
+        this.translation(command + "usage", "/elevator install <x> <z> <facing> <y>[:<name>]... [size <w> <d> <h>] [offset <s> <d> <h>] [level stand|floor] [name <text>] [doors double|single|none] [callpanels] [replace] | floors <x> <z> <facing> <y>[:<name>]... [replace] | cabin <controller x y z> [size <w> <d> <h>] [offset <s> <d> <h>] | set <controller x y z> name [text]|speed <n>|sound <scheme>|music on|off|controls shown|hidden | floor <controller x y z> name [text]|color <dye> | doors <controller x y z> [double|single] [replace] | door <x y z> [double|single] [<facing>] [replace] | panel <type> <x y z> [<facing>] [with <controller x y z>]... [replace] | recall <controller x y z> <panel x y z>|off | info <controller x y z>. In install, <y> is the controller's height, level with the feet of people in the cabin; the cabin's floor is the block below, or at <y> itself with 'level floor'");
         this.translation(command + "unknown_option", "Unknown option '%s'. See /help elevator");
         this.translation(command + "not_a_direction", "'%s' is not a direction: expected north, south, east or west");
         this.translation(command + "not_controller", "There is no elevator controller at %s");
@@ -154,15 +154,24 @@ public class MovingElevatorsLanguageGenerator extends LanguageGenerator {
         this.translation(command + "cabin.taller_than_gap", "A cabin %1$s tall does not fit between the stops at y=%2$s and y=%3$s, which are %4$s apart: standing at one, it would fill the other's cabin space too, and the car could never tell which landing it is at. Make it %4$s tall or less. Nothing was changed");
         this.translation(command + "cabin.report", "Cabin: %1$s wide, %2$s deep, %3$s tall; side offset %4$s, depth offset %5$s, height offset %6$s");
         this.translation(command + "cabin.footprint", "  At the lowest landing (y=%6$s) it covers x %1$s to %3$s, z %2$s to %4$s, with its floor on y=%5$s");
+        this.translation(command + "cabin.stop", "  Stop %1$s: cabin floor block at y=%2$s, players stand at y=%3$s, doorway y=%3$s to %4$s");
         this.translation(command + "cabin.limits", "  Limits: width and depth 1 to %1$s, height 1 to %2$s, side offset %3$s to %4$s, depth offset 0 to %5$s, height offset %6$s to %7$s");
         // set
-        this.translation(command + "set.unknown_setting", "Unknown setting '%s': expected name, speed, sound or music");
+        this.translation(command + "set.unknown_setting", "Unknown setting '%s': expected name, speed, sound, music or controls");
         this.translation(command + "set.name", "Elevator renamed: now %s");
         this.translation(command + "set.name_cleared", "Elevator %s no longer has a name");
         this.translation(command + "set.speed", "Elevator %1$s now travels at %2$s blocks per tick");
         this.translation(command + "set.sound", "Elevator %1$s sounds: %2$s");
         this.translation(command + "set.unknown_sound", "Unknown sound scheme '%1$s': expected %2$s");
         this.translation(command + "set.music", "Elevator %1$s cabin music: %2$s");
+        this.translation(command + "set.controls", "Elevator %1$s: buttons now %2$s on its %3$s controller(s)");
+        // recall
+        this.translation(command + "recall.paired", "Elevator %1$s returns to %2$s when the fire alarm panel at %3$s sounds");
+        this.translation(command + "recall.off", "Elevator %s is no longer paired to a fire alarm panel");
+        this.translation(command + "recall.not_paired", "Elevator %s is not paired to a fire alarm panel");
+        this.translation(command + "recall.no_csm", "Fire recall needs City Super Mod's fire alarms, which are not installed");
+        this.translation(command + "recall.unloaded", "Nothing was paired: %s is not loaded");
+        this.translation(command + "recall.not_a_panel", "Nothing was paired: the block at %1$s is %2$s, not a fire alarm panel");
         // floor
         this.translation(command + "floor.unknown_setting", "Unknown floor setting '%s': expected name or color");
         this.translation(command + "floor.name", "Elevator %1$s, floor now %2$s");
@@ -190,6 +199,9 @@ public class MovingElevatorsLanguageGenerator extends LanguageGenerator {
         this.translation(command + "info.car_nowhere", "  Car: not standing at any landing");
         this.translation(command + "info.car_moving", "  Car: moving %2$s, at y=%1$s");
         this.translation(command + "info.settings", "  Speed %1$s blocks per tick, sounds %2$s, cabin music %3$s");
+        this.translation(command + "info.controls", "  Controller buttons: hidden on %1$s of %2$s");
+        this.translation(command + "info.recall", "  Fire recall: returns to %1$s when the panel at %2$s sounds");
+        this.translation(command + "info.recall_none", "  Fire recall: not paired to a panel");
         this.translation(command + "info.service", "  Service: %1$s%2$s");
         this.translation(command + "info.loaded_only", "  Fixtures are counted in loaded chunks only");
         // install

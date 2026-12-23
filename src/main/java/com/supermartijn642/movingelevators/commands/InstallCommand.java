@@ -31,7 +31,7 @@ final class InstallCommand {
 
     /**
      * {@code install <x> <z> <facing> <y>[:<name>]... [size <w> <d> <h>] [offset <s> <d> <h>]
-     * [name <text>] [doors double|single|none] [callpanels] [replace]}
+     * [level stand|floor] [name <text>] [doors double|single|none] [callpanels] [replace]}
      */
     static void install(ICommandSender sender, World level, Words words) throws CommandException{
         int x = words.coordinate(sender.getPositionVector().x);
@@ -39,6 +39,7 @@ final class InstallCommand {
         EnumFacing facing = words.horizontal();
         List<ShaftCommands.Floor> floors = new ArrayList<>();
         int[] size = null, offset = null;
+        Integer heightOffset = null;
         String name = null;
         Boolean singleDoors = false;
         boolean callPanels = false, replace = false;
@@ -48,6 +49,8 @@ final class InstallCommand {
                 size = new int[]{words.integer(Integer.MIN_VALUE, Integer.MAX_VALUE), words.integer(Integer.MIN_VALUE, Integer.MAX_VALUE), words.integer(Integer.MIN_VALUE, Integer.MAX_VALUE)};
             else if(word.equalsIgnoreCase("offset"))
                 offset = new int[]{words.integer(Integer.MIN_VALUE, Integer.MAX_VALUE), words.integer(Integer.MIN_VALUE, Integer.MAX_VALUE), words.integer(Integer.MIN_VALUE, Integer.MAX_VALUE)};
+            else if(word.equalsIgnoreCase("level"))
+                heightOffset = parseLevel(sender, words.next());
             else if(word.equalsIgnoreCase("name"))
                 name = words.next();
             else if(word.equalsIgnoreCase("doors"))
@@ -73,6 +76,11 @@ final class InstallCommand {
         floors.forEach(floor -> stops.add(floor.y));
         int height = size != null ? size[2] : existing != null ? existing.getCageHeight() : ElevatorGroup.DEFAULT_CAGE_HEIGHT;
         ShaftCommands.checkFitsBetweenStops(sender, stops, height);
+        // An explicit offset says where the cabin floor goes on its own. Otherwise 'level' only moves
+        // it up or down, and leaves the rest of what an existing elevator was given.
+        ElevatorGroup shaped = existing != null ? existing : new ElevatorGroup(level, x, z, facing);
+        if(size != null || offset != null || heightOffset != null)
+            ShaftCommands.checkCabin(sender, shaped, stops, size, offset);
 
         ElevatorGroup group = ShaftCommands.placeFloors(sender, level, x, z, facing, floors, replace);
         if(group == null)
@@ -81,7 +89,11 @@ final class InstallCommand {
             ShaftCommands.setName(sender, group, name);
         if(size != null || offset != null)
             ShaftCommands.shapeCabin(sender, group, size, offset);
+        // After the size, which can pull the side offset in with it.
+        if(offset == null && heightOffset != null)
+            ShaftCommands.shapeCabin(sender, group, null, new int[]{group.getCageSideOffset(), group.getCageDepthOffset(), heightOffset});
         ShaftCommands.reportCabin(sender, group);
+        ShaftCommands.reportStops(sender, group);
 
         if(singleDoors != null){
             Map<Integer,BlockPos> doorways = DoorCommands.fitDoorways(sender, level, group, singleDoors, replace);
@@ -90,6 +102,18 @@ final class InstallCommand {
                     placeCallPanel(sender, level, group, doorway.getKey(), doorway.getValue(), singleDoors ? 1 : 2);
         }
         Replies.message(sender, "install.done", Elevators.describe(group));
+    }
+
+    /**
+     * What a stop's {@code <y>} is the height of, as the height offset that makes it so: the row people
+     * stand in, level with the controller, or the cabin's floor block itself.
+     */
+    private static int parseLevel(ICommandSender sender, String word) throws CommandException{
+        if(word.equalsIgnoreCase("stand"))
+            return -1;
+        if(word.equalsIgnoreCase("floor"))
+            return 0;
+        throw Replies.failure(sender, "unknown_option", word);
     }
 
     /**

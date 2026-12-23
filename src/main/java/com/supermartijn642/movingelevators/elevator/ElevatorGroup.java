@@ -493,7 +493,7 @@ public class ElevatorGroup {
         // Reuse the existing "bring the cabin here" path so queued calls behave exactly like a
         // button press: it picks the nearest floor holding a cabin and checks the destination is
         // clear. A null requester means no chat feedback, which is right for an automatic dispatch.
-        this.onButtonPress(false, false, target, null);
+        this.dispatch(false, false, target, null);
         // Nothing came of it -- obstructed, or there was no cabin to fetch -- so the call has been
         // dropped. Every path out of this method that discards a call now puts its arrow out too:
         // a lit arrow with no call behind it is worse than no arrow, because pressing it again
@@ -637,7 +637,7 @@ public class ElevatorGroup {
             this.requestDoorOpen(yLevel);
             return;
         }
-        this.onButtonPress(false, false, yLevel, requester);
+        this.dispatch(false, false, yLevel, requester);
     }
 
     /**
@@ -659,7 +659,7 @@ public class ElevatorGroup {
         // Already standing at the requested floor.
         if(floor != -1 && this.isCageAvailableAt(floor, true, null))
             return;
-        this.onButtonPress(false, false, yLevel, requester);
+        this.dispatch(false, false, yLevel, requester);
     }
 
     /**
@@ -1191,9 +1191,15 @@ public class ElevatorGroup {
         return this.alarmPanelPos;
     }
 
+    /** The height of the floor an alarm sends the car to. Means nothing without a panel. */
+    public int getRecallFloorY(){
+        return this.recallFloorY;
+    }
+
     /**
      * Pairs this elevator to a fire alarm panel, and fixes where an alarm will send it.
      *
+     * @param panelPos     the panel, or null to unpair, which also ends a recall in progress
      * @param recallFloorY the floor to recall to -- the floor of the controller the pairing was made
      *                     from, so a builder chooses it by standing where they want the car to end up
      */
@@ -1219,7 +1225,9 @@ public class ElevatorGroup {
             // every button, forever, for a fire in a world that no longer knows about fires.
             if(this.serviceMode == ServiceMode.FIRE_RECALL){
                 this.recalling = false;
-                this.setServiceMode(ServiceMode.NORMAL);
+                // Mica: what it was before the alarm, as when the alarm ends by itself. An elevator
+                // taken out of service must not come back because its panel was unpaired mid-alarm.
+                this.setServiceMode(this.preRecallMode);
             }
             return;
         }
@@ -1257,7 +1265,7 @@ public class ElevatorGroup {
             if(this.tickCounter % ALARM_POLL_INTERVAL == 0)
                 this.requestDoorOpen(this.recallFloorY);
         }else if(this.dwellCounter <= 0 && --this.recallRetryTicks <= 0){
-            this.onButtonPress(false, false, this.recallFloorY, null);
+            this.dispatch(false, false, this.recallFloorY, null);
             // Mica: a dispatch that could not leave -- no cabin found, the recall floor obstructed,
             // the car overloaded -- used to be retried on the very next tick, for as long as the
             // alarm sounded. Each attempt scans the cabin volume at every floor, and a building-wide
@@ -1656,7 +1664,46 @@ public class ElevatorGroup {
         }
     }
 
+    /**
+     * A press on a controller's or remote panel's buttons, or a redstone signal to one.
+     * <p>
+     * Mica: held to the service mode, as landing and car calls are. These buttons went straight to the
+     * dispatch below, which only turns down an elevator that is out of service: during a fire recall a
+     * press sent the car away from the floor it had been recalled to, with whoever was escaping in it,
+     * and an elevator in independent service still answered every landing.
+     */
     public void onButtonPress(boolean isUp, boolean isDown, int yLevel, EntityPlayer requester){
+        if(this.acceptsPressFrom(requester))
+            this.dispatch(isUp, isDown, yLevel, requester);
+    }
+
+    /**
+     * Whether a controller, remote panel or display may act on a press. Those serve as landing buttons
+     * and, since a controller faces into its cabin, as car buttons too; in independent service, which
+     * answers only the people aboard, it is where the player stands that tells the two apart. Redstone
+     * has no requester and always counts as the landing.
+     */
+    private boolean acceptsPressFrom(EntityPlayer requester){
+        if(this.serviceMode == ServiceMode.NORMAL
+            || (this.serviceMode == ServiceMode.INDEPENDENT && requester != null && this.isAboard(requester)))
+            return true;
+        if(requester instanceof EntityPlayerMP)
+            requester.sendStatusMessage(TextComponents.translation(this.serviceMode.getNameTranslationKey()).color(TextFormatting.GOLD).get(), true);
+        return false;
+    }
+
+    private boolean isAboard(EntityPlayer player){
+        // While moving, a passenger's position trails or leads the cabin's; the shaft sweep has
+        // already worked out who is really riding.
+        if(this.isMoving)
+            return this.riders.contains(player.getUniqueID());
+        Vec3d anchor = this.getCageAnchorPos(this.currentY);
+        return this.isRidingInside(new AxisAlignedBB(anchor.x, anchor.y, anchor.z,
+            anchor.x + this.cageSizeX, anchor.y + this.cageSizeY, anchor.z + this.cageSizeZ), player);
+    }
+
+    /** Sends the cabin where a press or a call asks, whatever the service mode: callers check that. */
+    private void dispatch(boolean isUp, boolean isDown, int yLevel, EntityPlayer requester){
         if(!this.floors.contains(yLevel))
             return;
         if(this.isMoving){
@@ -1771,7 +1818,7 @@ public class ElevatorGroup {
     }
 
     public void onDisplayPress(int yLevel, int floorOffset, EntityPlayer requester){
-        if(!this.floors.contains(yLevel))
+        if(!this.floors.contains(yLevel) || !this.acceptsPressFrom(requester))
             return;
 
         int floor = this.floors.indexOf(yLevel);
@@ -1786,7 +1833,7 @@ public class ElevatorGroup {
             return;
         }
         if(floorOffset == 0){
-            this.onButtonPress(false, false, yLevel, requester);
+            this.dispatch(false, false, yLevel, requester);
             return;
         }
 
@@ -2230,11 +2277,22 @@ public class ElevatorGroup {
     }
 
     /**
+     * Mica: whether a landing's whole cabin space is loaded, not only its controller. Where the two
+     * are in different chunks, a routine look for the cabin loaded the other chunk from disk.
+     */
+    private boolean isCabinSpaceLoaded(int floor){
+        int y = this.getFloorYLevel(floor);
+        BlockPos anchor = this.getCageAnchorBlockPos(y);
+        return this.level.isBlockLoaded(this.getPos(y))
+            && this.level.isAreaLoaded(anchor, anchor.add(this.cageSizeX - 1, this.cageSizeY - 1, this.cageSizeZ - 1));
+    }
+
+    /**
      * @return whether the blocks at the given floor are suitable for a cage
      */
     public boolean isCageAvailableAt(int floor, boolean forceRefresh, EntityPlayer requester){
         FloorData floorData = this.floorData.get(floor);
-        if(forceRefresh || (this.tickCounter - floorData.lastCageCheck > CAGE_CHECK_INTERVAL && this.cageChecks < MAX_CAGE_CHECKS_PER_TICK && this.level.isBlockLoaded(this.getPos(this.getFloorYLevel(floor))))){
+        if(forceRefresh || (this.tickCounter - floorData.lastCageCheck > CAGE_CHECK_INTERVAL && this.cageChecks < MAX_CAGE_CHECKS_PER_TICK && this.isCabinSpaceLoaded(floor))){
             boolean isCageAvailable = ElevatorCage.canCreateCage(this.level, this.getCageAnchorBlockPos(this.getFloorYLevel(floor)), this.cageSizeX, this.cageSizeY, this.cageSizeZ, requester);
             this.cageChecks++;
             if(isCageAvailable != floorData.isCageAvailable)
@@ -2652,8 +2710,15 @@ public class ElevatorGroup {
         // The group has not moved yet, so targetY is not a floor. Fall back to whichever floor holds a
         // cabin. This reads the cached availability flags rather than forcing a block scan.
         for(int i = 0; i < this.floors.size(); i++)
-            if(this.isCageAvailableAt(i))
+            if(this.isCageAvailableAt(i)){
+                // Mica: until its first trip the elevator's own idea of its height was still 0, so
+                // everything measured from the cabin -- who is aboard, and with them the overload
+                // check and the cabin's music, and how far a bank thinks this car is from a caller --
+                // looked at the bottom of the world. targetY stays unset, so a cabin that is still
+                // being built somewhere else in the shaft is found when it appears.
+                this.currentY = this.floors.get(i);
                 return i;
+            }
         return -1;
     }
 

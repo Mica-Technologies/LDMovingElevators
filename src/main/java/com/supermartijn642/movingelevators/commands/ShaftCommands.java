@@ -3,6 +3,7 @@ package com.supermartijn642.movingelevators.commands;
 import com.supermartijn642.movingelevators.MovingElevators;
 import com.supermartijn642.movingelevators.MovingElevatorsConfig;
 import com.supermartijn642.movingelevators.blocks.*;
+import com.supermartijn642.movingelevators.compat.CsmCompat;
 import com.supermartijn642.movingelevators.elevator.ElevatorGroup;
 import com.supermartijn642.movingelevators.elevator.ElevatorGroupCapability;
 import com.supermartijn642.movingelevators.elevator.ElevatorSoundScheme;
@@ -94,6 +95,17 @@ final class ShaftCommands {
                 Replies.message(sender, "info.car_parked", Elevators.describeLanding(group, group.getFloorYLevel(floor)));
         }
         Replies.message(sender, "info.settings", group.getTargetSpeed(), soundName(group), group.isCabinMusicEnabled() ? "on" : "off");
+        int hidden = 0;
+        for(int floor = 0; floor < group.getFloorCount(); floor++){
+            ControllerBlockEntity controller = group.getEntityForFloor(floor);
+            if(controller != null && controller.areControlsHidden())
+                hidden++;
+        }
+        Replies.message(sender, "info.controls", hidden, group.getFloorCount());
+        if(group.getAlarmPanelPos() == null)
+            Replies.message(sender, "info.recall_none");
+        else
+            Replies.message(sender, "info.recall", Elevators.describeLanding(group, group.getRecallFloorY()), Elevators.describe(group.getAlarmPanelPos()));
         List<String> flags = new ArrayList<>();
         if(group.isEmergencyStopped())
             flags.add("emergency stop");
@@ -273,23 +285,7 @@ final class ShaftCommands {
      * @param offset side, depth and height offsets, or null to leave them
      */
     static void shapeCabin(ICommandSender sender, ElevatorGroup group, @Nullable int[] size, @Nullable int[] offset) throws CommandException{
-        if(group.isMoving())
-            throw Replies.failure(sender, "cabin.moving");
-        int horizontal = MovingElevatorsConfig.maxCabinHorizontalSize.get(), vertical = MovingElevatorsConfig.maxCabinVerticalSize.get();
-        int width = size == null ? group.getCageWidth() : size[0];
-        int height = size == null ? group.getCageHeight() : size[2];
-        if(size != null){
-            check(sender, "width", size[0], 1, horizontal);
-            check(sender, "depth", size[1], 1, horizontal);
-            check(sender, "height", size[2], 1, vertical);
-            checkFitsBetweenStops(sender, stopsOf(group), size[2]);
-        }
-        if(offset != null){
-            check(sender, "side offset", offset[0], group.getMinCageSideOffset(width), group.getMaxCageSideOffset(width));
-            check(sender, "depth offset", offset[1], 0, ElevatorGroup.MAX_CAGE_DEPTH_OFFSET);
-            check(sender, "height offset", offset[2], -height, ElevatorGroup.MAX_CAGE_HEIGHT_OFFSET);
-        }
-
+        checkCabin(sender, group, stopsOf(group), size, offset);
         if(size != null){
             step(group::getCageWidth, group::increaseCageWidth, group::decreaseCageWidth, size[0]);
             step(group::getCageDepth, group::increaseCageDepth, group::decreaseCageDepth, size[1]);
@@ -299,6 +295,31 @@ final class ShaftCommands {
             step(group::getCageSideOffset, group::increaseCageSideOffset, group::decreaseCageSideOffset, offset[0]);
             step(group::getCageDepthOffset, group::increaseCageDepthOffset, group::decreaseCageDepthOffset, offset[1]);
             step(group::getCageHeightOffset, group::increaseCageHeightOffset, group::decreaseCageHeightOffset, offset[2]);
+        }
+    }
+
+    /**
+     * Refuses a cabin {@code group} could not be given. Separate from {@link #shapeCabin} so that
+     * {@code install} can ask before it has placed anything.
+     *
+     * @param stops the heights the elevator will have, which may be more than it has now
+     */
+    static void checkCabin(ICommandSender sender, ElevatorGroup group, Collection<Integer> stops, @Nullable int[] size, @Nullable int[] offset) throws CommandException{
+        if(group.isMoving())
+            throw Replies.failure(sender, "cabin.moving");
+        int horizontal = MovingElevatorsConfig.maxCabinHorizontalSize.get(), vertical = MovingElevatorsConfig.maxCabinVerticalSize.get();
+        int width = size == null ? group.getCageWidth() : size[0];
+        int height = size == null ? group.getCageHeight() : size[2];
+        if(size != null){
+            check(sender, "width", size[0], 1, horizontal);
+            check(sender, "depth", size[1], 1, horizontal);
+            check(sender, "height", size[2], 1, vertical);
+            checkFitsBetweenStops(sender, stops, size[2]);
+        }
+        if(offset != null){
+            check(sender, "side offset", offset[0], group.getMinCageSideOffset(width), group.getMaxCageSideOffset(width));
+            check(sender, "depth offset", offset[1], 0, ElevatorGroup.MAX_CAGE_DEPTH_OFFSET);
+            check(sender, "height offset", offset[2], -height, ElevatorGroup.MAX_CAGE_HEIGHT_OFFSET);
         }
     }
 
@@ -353,9 +374,57 @@ final class ShaftCommands {
             group.getMinCageHeightOffset(), ElevatorGroup.MAX_CAGE_HEIGHT_OFFSET);
     }
 
+    /**
+     * What each stop's height comes to in blocks. A stop is named by its controller's height, and
+     * whether that is the cabin's floor or the row above it depends on the height offset -- which is
+     * easily missed until every floor of a building has been built one block out.
+     */
+    static void reportStops(ICommandSender sender, ElevatorGroup group){
+        for(int floorY : stopsOf(group)){
+            int floorBlock = group.getCabinFloorY(floorY);
+            Replies.message(sender, "cabin.stop", Elevators.describeLanding(group, floorY), floorBlock, floorBlock + 1, floorBlock + 2);
+        }
+    }
+
+    // --- recall ----------------------------------------------------------------------------------
+
+    /**
+     * {@code recall <controller> <panel x y z> | off}: what the alarm linker does. The controller
+     * named is the one at the floor the car returns to.
+     */
+    static void recall(ICommandSender sender, World level, Words words) throws CommandException{
+        ControllerBlockEntity controller = Elevators.controller(sender, level, words.pos());
+        ElevatorGroup group = controller.getGroup();
+        // Unpairing works without City Super Mod: a world that has lost it may still hold the pairing.
+        BlockPos panel = words.take("off") ? null : words.pos();
+        if(words.hasNext())
+            throw Replies.failure(sender, "unknown_option", words.next());
+        if(panel == null){
+            if(group.getAlarmPanelPos() == null)
+                throw Replies.failure(sender, "recall.not_paired", Elevators.describe(group));
+            group.setAlarmPanel(null, 0);
+            Replies.message(sender, "recall.off", Elevators.describe(group));
+            return;
+        }
+        if(!MovingElevators.CSM_LOADED)
+            throw Replies.failure(sender, "recall.no_csm");
+        if(!level.isBlockLoaded(panel))
+            throw Replies.failure(sender, "recall.unloaded", Elevators.describe(panel));
+        // The linker takes whatever is clicked. A typed position deserves a check: a wrong one would
+        // only show itself in a fire.
+        if(!CsmCompat.isFireAlarmPanel(level, panel))
+            throw Replies.failure(sender, "recall.not_a_panel", Elevators.describe(panel), Elevators.blockName(level, panel));
+        int floorY = controller.getFloorLevel();
+        group.setAlarmPanel(panel, floorY);
+        Replies.message(sender, "recall.paired", Elevators.describe(group), Elevators.describeLanding(group, floorY), Elevators.describe(panel));
+    }
+
     // --- set -------------------------------------------------------------------------------------
 
-    /** {@code set <controller> name [text] | speed <blocks per tick> | sound off|standard|modern | music on|off} */
+    /**
+     * {@code set <controller> name [text] | speed <blocks per tick> | sound off|standard|modern |
+     * music on|off | controls shown|hidden}
+     */
     static void set(ICommandSender sender, World level, Words words) throws CommandException{
         ElevatorGroup group = Elevators.group(sender, level, words.pos());
         String setting = words.next().toLowerCase(Locale.ROOT);
@@ -378,6 +447,9 @@ final class ShaftCommands {
                     throw Replies.failure(sender, "unknown_option", music);
                 group.setCabinMusicEnabled(music.equalsIgnoreCase("on"));
                 Replies.message(sender, "set.music", Elevators.describe(group), music.toLowerCase(Locale.ROOT));
+                break;
+            case "controls":
+                setControls(sender, group, words.next());
                 break;
             default:
                 throw Replies.failure(sender, "set.unknown_setting", setting);
@@ -409,6 +481,26 @@ final class ShaftCommands {
             group.setSoundScheme(scheme);
         }
         Replies.message(sender, "set.sound", Elevators.describe(group), soundName(group));
+    }
+
+    /**
+     * Shows or hides the buttons on every one of the elevator's controllers. The screen's switch is per
+     * controller; an elevator called from its landing panels wants none of them.
+     */
+    private static void setControls(ICommandSender sender, ElevatorGroup group, String word) throws CommandException{
+        if(!word.equalsIgnoreCase("shown") && !word.equalsIgnoreCase("hidden"))
+            throw Replies.failure(sender, "unknown_option", word);
+        boolean show = word.equalsIgnoreCase("shown");
+        int controllers = 0;
+        for(int floor = 0; floor < group.getFloorCount(); floor++){
+            ControllerBlockEntity controller = group.getEntityForFloor(floor);
+            if(controller == null)
+                continue;
+            controllers++;
+            if(controller.shouldShowButtons() != show)
+                controller.setShowButtons(show);
+        }
+        Replies.message(sender, "set.controls", Elevators.describe(group), show ? "shown" : "hidden", controllers);
     }
 
     static String soundChoices(){

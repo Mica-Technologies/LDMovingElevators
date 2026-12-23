@@ -122,7 +122,12 @@ public class ControllerBlockEntity extends ElevatorInputBlockEntity {
     }
 
     public void toggleShowButtons(){
-        this.showButtons = !this.showButtons;
+        this.setShowButtons(!this.showButtons);
+    }
+
+    /** Mica: for the {@code /elevator} command, which says which it wants rather than flipping it. */
+    public void setShowButtons(boolean showButtons){
+        this.showButtons = showButtons;
         this.dataChanged();
     }
 

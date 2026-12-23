@@ -36,10 +36,16 @@ public class MovingElevators {
 
     public static final Set<String> CAMOUFLAGE_MOD_BLACKLIST = Sets.newHashSet("secretroomsmod", "movingelevators");
     /**
-     * Whether City Super Mod is installed. Asked once, and held here rather than in the compat class,
-     * because this being false is precisely what keeps that class from ever being resolved.
+     * Whether City Super Mod and its fire alarms are installed. Asked once, and held here rather than
+     * in the compat class, because this being false is precisely what keeps that class from ever being
+     * resolved.
+     * <p>
+     * The class file is looked for as well as the mod. City Super Mod has since been split up, and its
+     * fire alarms are now a module of their own that can be left out: the mod is then there, and every
+     * type the compat class names is not.
      */
-    public static final boolean CSM_LOADED = net.minecraftforge.fml.common.Loader.isModLoaded("csm");
+    public static final boolean CSM_LOADED = net.minecraftforge.fml.common.Loader.isModLoaded("csm")
+        && MovingElevators.class.getClassLoader().getResource("com/micatechnologies/minecraft/csm/api/firealarm/CsmFireAlarmQuery.class") != null;
 
     public static final PacketChannel CHANNEL = PacketChannel.create("movingelevators");
 

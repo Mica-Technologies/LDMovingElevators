@@ -316,24 +316,31 @@ For whole buildings, or for anything that builds without a player's hand, `/elev
 to nothing, a controller that has not joined its elevator. These commands set all of that up.
 
 ```
-/elevator install <x> <z> <facing> <y>[:<name>]... [size <w> <d> <h>] [offset <s> <d> <h>] [name <text>] [doors double|single|none] [callpanels] [replace]
+/elevator install <x> <z> <facing> <y>[:<name>]... [size <w> <d> <h>] [offset <s> <d> <h>] [level stand|floor] [name <text>] [doors double|single|none] [callpanels] [replace]
 /elevator floors  <x> <z> <facing> <y>[:<name>]... [replace]
 /elevator cabin   <controller> [size <width> <depth> <height>] [offset <side> <depth> <height>]
-/elevator set     <controller> name [text] | speed <n> | sound off|standard|modern | music on|off
+/elevator set     <controller> name [text] | speed <n> | sound off|standard|modern | music on|off | controls shown|hidden
 /elevator floor   <controller> name [text] | color <dye>
 /elevator doors   <controller> [double|single] [replace]
 /elevator door    <x> <y> <z> [double|single] [north|south|east|west] [replace]
 /elevator panel   <type> <x> <y> <z> [north|south|east|west] [with <controller>]... [replace]
+/elevator recall  <controller> <panel x y z>|off
 /elevator info    <controller>
 ```
 
 - **`install`** builds a whole elevator in one go: its controllers, name and cabin, a doorway at
   every landing, and with `callpanels` a call panel on the wall beside each doorway. Parts already
   there are left alone, so it is safe to re-run, and adding floors is a re-run with the new heights.
+  Each `<y>` is the height of the stop's controller, which is the row people stand in: the cabin's
+  floor is the block below. With `level floor`, `<y>` is the cabin's floor block itself. The reply
+  gives both heights for every stop.
 - **`floors`**, **`cabin`**, **`set`** and **`floor`** are its steps, one at a time. `cabin` sets
   absolute values and checks them against the controller screen's limits before changing anything.
   Neither `install` nor `cabin` makes a cabin taller than the smallest gap between two stops: one
   that tall fills the next landing's cabin space too, and the car never moves.
+- **`set ... controls hidden`** hides and disables the buttons on all of the elevator's controllers.
+- **`recall`** pairs the elevator to a City Super Mod fire alarm panel, as the Elevator Alarm Linker
+  does. The car returns to the floor of the controller given. `off` unpairs it.
 - **`doors`** fits a doorway at every landing: one block outside the cabin on the face opposite the
   controllers, on the row people stand on, centred across the cabin. **`door`** places one, facing
   away from the cabin beside it unless told otherwise.

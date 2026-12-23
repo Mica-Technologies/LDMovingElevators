@@ -170,7 +170,8 @@ public class ElevatorGroupCapability {
 
     /** @see #geometryVersion */
     void geometryChanged(){
-        this.geometryVersion++;    }
+        this.geometryVersion++;
+    }
 
     /**
      * How far, in blocks along either axis, the furthest cell of any cabin stands from its
@@ -227,7 +228,10 @@ public class ElevatorGroupCapability {
 
     public void add(ControllerBlockEntity controller){
         ElevatorGroupPosition pos = new ElevatorGroupPosition(controller.getPos(), controller.getFacing());
-        ElevatorGroup group = this.groups.computeIfAbsent(pos, p -> new ElevatorGroup(this.level, p.x, p.z, p.facing));
+        ElevatorGroup group = this.groups.computeIfAbsent(pos, p -> {
+            this.tickList = null;
+            return new ElevatorGroup(this.level, p.x, p.z, p.facing);
+        });
         this.groupsPerChunk.put(pos.chunkPos(), group);
         // A group created here is still empty, and becomes a candidate for doors when its first floor
         // is added -- which bumps geometryVersion from inside the group.
@@ -252,9 +256,22 @@ public class ElevatorGroupCapability {
             this.removeGroup(pos);
     }
 
+    /** The groups to update each tick, or null when they have changed since it was built. */
+    private ElevatorGroup[] tickList;
+
+    /**
+     * Mica: walks its own copy of the groups. An update can load a chunk -- a car setting off or
+     * arriving where nobody is looks at the blocks there -- and loading a chunk re-checks the elevators
+     * in it, which removes one whose controllers have gone. Removing from the map while walking it
+     * stops the server with a ConcurrentModificationException.
+     */
     public void tick(){
-        for(ElevatorGroup group : this.groups.values())
-            group.update();
+        if(this.tickList == null)
+            this.tickList = this.groups.values().toArray(new ElevatorGroup[0]);
+        for(ElevatorGroup group : this.tickList)
+            // Without floors it was removed earlier in this same pass.
+            if(group.getFloorCount() > 0)
+                group.update();
     }
 
     public void updateGroup(ElevatorGroup group){
@@ -268,6 +285,7 @@ public class ElevatorGroupCapability {
 
     private void removeGroup(ElevatorGroupPosition pos){
         ElevatorGroup group = this.groups.remove(pos);
+        this.tickList = null;
         this.version++;
         this.geometryVersion++;
         if(group != null){
@@ -321,6 +339,7 @@ public class ElevatorGroupCapability {
 
     public void read(NBTTagCompound compound){
         this.groups.clear();
+        this.tickList = null;
         this.version++;
         this.geometryVersion++;
         // groupsPerChunk is an index over groups, and readGroup() repopulates both -- so it has to
@@ -356,6 +375,7 @@ public class ElevatorGroupCapability {
             group.inheritCage(previous);
             group.carryRidersFrom(previous);
             this.groups.put(pos, group);
+            this.tickList = null;
             this.version++;
             this.geometryVersion++;
             // The multimap has no idea it is holding a replaced group: ElevatorGroup does not define

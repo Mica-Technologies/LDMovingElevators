@@ -16,18 +16,34 @@ Positions accept `~` relative coordinates, as vanilla commands do. Wherever a co
 
 ```
 /elevator install <x> <z> <facing> <y>[:<name>]... [size <w> <d> <h>] [offset <s> <d> <h>]
-                  [name <text>] [doors double|single|none] [callpanels] [replace]
+                  [level stand|floor] [name <text>] [doors double|single|none] [callpanels] [replace]
 ```
+
+!!! warning "What `<y>` is the height of"
+
+    `<y>` is where the stop's **controller** goes. By default that is also the row people **stand
+    in**, so the cabin's floor is the block **below** it, at `y - 1`. In a building whose floor
+    blocks are at y=76, the stop is `77`.
+
+    To give the height of the floor blocks themselves, add `level floor`. The cabin's floor is then
+    at `<y>`, flush with a landing floor at the same height, and people stand at `y + 1`.
+
+    The reply spells it out for every stop:
+
+    ```
+      Stop y=77 'Arrivals': cabin floor block at y=76, players stand at y=77, doorway y=77 to 78
+    ```
 
 Builds an elevator in one go, in the order that works:
 
 1. **Controllers** at each `<y>` in the column `<x> <z>`, all facing `<facing>`, with each floor
    named if given as `<y>:<name>`, for example `150:Lobby`.
 2. **Its name**, if `name` is given. It must be one word here; use `set name` for a longer one.
-3. **The cabin**, if `size` or `offset` is given. See [`cabin`](#cabin). Before anything is placed,
-   the cabin's height (the one given, or else the elevator's own, or 4 for a new one) is checked
-   against the gaps between the stops, and refused if taller than the smallest: such a cabin
-   overlaps the next landing's cabin space and the car never moves.
+3. **The cabin**, if `size`, `offset` or `level` is given. See [`cabin`](#cabin). `level floor` is
+   a height offset of 0 and `level stand` one of -1; a full `offset` outranks it. The whole request
+   is checked before anything is placed. That includes the cabin's height (the one given, or else
+   the elevator's own, or 4 for a new one), which is refused if taller than the smallest gap between
+   two stops: such a cabin overlaps the next landing's cabin space and the car never moves.
 4. **A doorway at every landing.** Double doorways unless `doors single`; none with `doors none`.
    See [`doors`](#doors).
 5. **A call panel beside each doorway**, with `callpanels`. It hangs at head height on the wall the
@@ -39,7 +55,9 @@ Builds an elevator in one go, in the order that works:
 ```
 
 Running it again is safe. Parts that already exist are reported and left alone. That makes
-`install` the way to add floors to an elevator later, too: list every floor, old and new.
+`install` the way to add floors to an elevator later, too: list every floor, old and new. A cabin
+keeps its size, offsets and level unless you give new ones. Doorways already in place do not move
+with it.
 
 ## The elevator
 
@@ -89,10 +107,15 @@ Doorways and panels already in place do not move with the cabin. Reshape it firs
 /elevator set <controller> speed <blocks per tick>
 /elevator set <controller> sound off|standard|modern
 /elevator set <controller> music on|off
+/elevator set <controller> controls shown|hidden
 ```
 
 The elevator's own settings, as in its screen. A name is at most 11 characters, and `name` with no
 text clears it. Speed runs from `0.1` up to [`maxCabinSpeed`](configuration.md) ÷ 10.
+
+`controls hidden` hides the three buttons on **every** controller of the elevator, and with them
+stops those buttons working. The screen's *Hide controls* does the same for one controller at a
+time. Call panels, car panels and redstone still work.
 
 ### `floor`
 
@@ -103,6 +126,21 @@ text clears it. Speed runs from `0.1` up to [`maxCabinSpeed`](configuration.md) 
 
 A landing's name and label colour. The controller given is the one *at that landing*. `name` with no
 text clears it. Colours are the dye names: `white`, `light_blue`, `silver` and so on.
+
+### `recall`
+
+```
+/elevator recall <controller> <panel x y z>
+/elevator recall <controller> off
+```
+
+Pairs the elevator to a City Super Mod fire alarm panel, as the
+[Elevator Alarm Linker](blocks.md#elevator-alarm-linker) does. When that alarm sounds, the car goes
+to the floor of **the controller you give**, and stays there. This is one of the two commands where
+it matters which controller you name; `floor` is the other.
+
+The position must hold a fire alarm panel, and be loaded. `off` unpairs the elevator, and releases
+the car if it is recalled at the time. See [Fire recall](../guide/service.md#fire-recall).
 
 ### `info`
 
@@ -122,6 +160,8 @@ Cabin: 4 wide, 4 deep, 4 tall; side offset 0, depth offset 1, height offset -1
   ...
   Car: standing at y=158 'Offices'
   Speed 0.5 blocks per tick, sounds modern, cabin music off
+  Controller buttons: hidden on 0 of 3
+  Fire recall: returns to y=150 'Lobby' when the panel at -36 151 262 sounds
   Service: normal
   Fixtures are counted in loaded chunks only
 ```

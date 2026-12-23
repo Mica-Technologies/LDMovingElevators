@@ -4,7 +4,7 @@
 # CSM is a compile-only dependency: it is absent at runtime unless a player has installed it, so any
 # class that names a CSM type throws NoClassDefFoundError the moment it is resolved without CSM. The
 # mod stays safe only because every such name is confined to CsmCompat, which is reached solely behind
-# a Loader.isModLoaded("csm") check. An import anywhere else compiles perfectly and fails only at
+# a MovingElevators.CSM_LOADED check. An import anywhere else compiles perfectly and fails only at
 # runtime, in the configuration nobody tests -- which is precisely why it is worth a build-time check.
 #
 # Deliberately POSIX-ish: no mapfile, no arrays. macOS ships bash 3.2 and this has to be runnable by
@@ -14,7 +14,9 @@ set -eu
 cd "$(dirname "$0")/../.."
 expected="src/main/java/com/supermartijn642/movingelevators/compat/CsmCompat.java"
 
-offenders=$(grep -rl "micatechnologies" src/main/java/ || true)
+# The dot matters: a type is named com.micatechnologies..., while MovingElevators.CSM_LOADED looks for
+# a class *file* by its path, which resolves nothing and is what tells it the types are there.
+offenders=$(grep -rl "com[.]micatechnologies" src/main/java/ || true)
 
 if [ "$offenders" = "$expected" ]; then
     echo "ok  CSM types confined to ${expected}"

@@ -11,6 +11,11 @@ An elevator is in exactly one service mode at a time.
 
 Every readout shows the mode, so a car that is not coming tells you why rather than appearing broken.
 
+The buttons on an Elevator Controller, a Remote Elevator Panel and an Elevator Display follow the same
+rules. They count as **car buttons** when you press them standing in the cabin, and as **landing
+calls** otherwise. A redstone signal to a controller always counts as a landing call. A press that is
+turned down shows you the mode.
+
 ## Out of service
 
 Toggled in the **controller's screen** — right-click a side without buttons.
@@ -89,7 +94,8 @@ To link one:
 2. Right-click the **Elevator Controller at the floor the car should recall to**. The controller you
    pick *is* the recall floor.
 
-CSM's own fire alarm linker works for the second step too.
+CSM's own fire alarm linker works for the second step too. So does a command,
+[`/elevator recall`](../reference/commands.md#recall).
 
 Sneak-right-click the air to forget the held panel.
 

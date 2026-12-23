@@ -29,7 +29,7 @@ public class ElevatorCommand extends CommandBase {
 
     /** Subcommands, in the order they are offered: roughly the order an elevator is built in. */
     private static final List<String> SUBCOMMANDS = Arrays.asList(
-        "install", "floors", "cabin", "set", "floor", "doors", "door", "panel", "info");
+        "install", "floors", "cabin", "set", "floor", "doors", "door", "panel", "recall", "info");
 
     @Override
     public String getName(){
@@ -82,6 +82,9 @@ public class ElevatorCommand extends CommandBase {
             case "panel":
                 FixtureCommands.panel(sender, level, words);
                 break;
+            case "recall":
+                ShaftCommands.recall(sender, level, words);
+                break;
             case "info":
                 ShaftCommands.info(sender, level, words);
                 break;
@@ -104,7 +107,7 @@ public class ElevatorCommand extends CommandBase {
                 if(word == 3)
                     return getListOfStringsMatchingLastWord(args, "north", "south", "east", "west");
                 return subcommand.equals("install")
-                    ? getListOfStringsMatchingLastWord(args, "size", "offset", "name", "doors", "callpanels", "replace", "double", "single", "none")
+                    ? getListOfStringsMatchingLastWord(args, "size", "offset", "level", "name", "doors", "callpanels", "replace", "double", "single", "none", "stand", "floor")
                     : getListOfStringsMatchingLastWord(args, "replace");
             case "panel":
                 if(word == 1)
@@ -112,6 +115,13 @@ public class ElevatorCommand extends CommandBase {
                 if(word <= 4)
                     return getTabCompletionCoordinate(args, 2, targetPos);
                 return getListOfStringsMatchingLastWord(args, "with", "north", "south", "east", "west", "replace");
+            case "recall":
+                if(word <= 3)
+                    return getTabCompletionCoordinate(args, 1, targetPos);
+                List<String> panel = new ArrayList<>(word <= 6 ? getTabCompletionCoordinate(args, 4, targetPos) : Collections.emptyList());
+                if(word == 4)
+                    panel.addAll(getListOfStringsMatchingLastWord(args, "off"));
+                return panel;
             default:
                 if(word <= 3)
                     return getTabCompletionCoordinate(args, 1, targetPos);
@@ -126,13 +136,15 @@ public class ElevatorCommand extends CommandBase {
                 return Arrays.asList("size", "offset");
             case "set":
                 if(word == 4)
-                    return Arrays.asList("name", "speed", "sound", "music");
+                    return Arrays.asList("name", "speed", "sound", "music", "controls");
                 if(setting.equals("sound")){
                     List<String> sounds = new ArrayList<>(Collections.singletonList("off"));
                     for(ElevatorSoundScheme scheme : ElevatorSoundScheme.values())
                         sounds.add(scheme.name().toLowerCase(Locale.ROOT));
                     return sounds;
                 }
+                if(setting.equals("controls"))
+                    return Arrays.asList("shown", "hidden");
                 return setting.equals("music") ? Arrays.asList("on", "off") : Collections.emptyList();
             case "floor":
                 if(word == 4)

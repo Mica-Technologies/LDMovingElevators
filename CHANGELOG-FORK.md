@@ -25,6 +25,15 @@ Based on upstream **Moving Elevators 1.4.12**.
 
 ### Added
 
+- **`/elevator install` says, and lets you choose, which height a stop is.** A stop's `<y>` is its
+  controller's height, level with the feet of people in the cabin, so the cabin's floor is the block
+  below. Nothing said so, and a whole building could go in one block low. The reply now gives the
+  cabin floor, standing and doorway heights of every stop, and `level floor` makes `<y>` the cabin's
+  floor block itself. The default is unchanged.
+- **`/elevator set <controller> controls shown|hidden`** shows or hides the buttons on every
+  controller of an elevator at once.
+- **`/elevator recall <controller> <panel>|off`** pairs an elevator to a City Super Mod fire alarm
+  panel by command, or unpairs it. `/elevator info` now reports the pairing and hidden buttons.
 - **`/elevator`, for building and configuring elevators by command.** `/setblock`, structure pastes
   and automated builders place bare blocks: a doorway without its other halves, a panel linked to
   nothing, a controller that has not joined its elevator. They look right and do nothing. This
@@ -285,6 +294,29 @@ Based on upstream **Moving Elevators 1.4.12**.
   CI as a `Test Release Tooling` job on every pull request.
 
 ### Fixed
+
+- **A button can no longer send a recalled car away.** During a fire recall, the buttons on
+  controllers, remote panels and displays, and a redstone signal, still moved the car off its recall
+  floor. They now follow the service mode as landing and car calls do, and tell whoever pressed them
+  which mode it is. The same goes for independent service: only somebody standing in the cabin can
+  use them, as was always documented.
+- **Unpairing a fire alarm panel mid-alarm gives back the mode from before the alarm**, rather than
+  putting an elevator that was out of service back into service.
+- **Doors and other fast-rendered blocks inside a moving cabin move with it.** They stood still while
+  the cabin travelled and then jumped a whole block.
+- **`/elevator install` checks the whole request before placing anything.** An out-of-range size or
+  offset was only refused after the controllers were in place.
+- **An elevator that has never moved knows where its cabin is.** Until the first trip it measured
+  from the bottom of the world, so the overload check and cabin music saw nobody aboard, and a bank
+  misjudged how far away the car was.
+- **A server crash that could follow a car loading a chunk in which another elevator's controllers had
+  been removed** by a world edit or a regenerated chunk.
+- A Remote Elevator Panel linked to a different elevator stops refreshing comparators for the old one.
+- **City Super Mod without its Life Safety module no longer breaks elevators.** City Super Mod is now
+  split into modules, and its fire alarms can be left out. This mod only looked for City Super Mod
+  itself, and would then have used fire alarm classes that were not there.
+- **The Elevator Display always looks the same.** Its brightness came from whatever had been drawn just
+  before it, so it was either at its proper brightness with grey text or nearly black with white text.
 
 - **Fixtures and doorways at closely spaced stops serve their own landing.** With stops a cabin's
   height apart (a 3-high cabin with stops 3 apart), a block at the lower landing's head height was
@@ -657,6 +689,19 @@ Based on upstream **Moving Elevators 1.4.12**.
   the error was only cashed in on arrival — as an eviction down the shaft.
 
 ### Changed
+
+- **Idle elevators cost a server next to nothing.** On a live city server this mod took about 1.3 ms
+  of every tick, nearly all of it going round thousands of parked elevators, most of them in unloaded
+  chunks, to find nothing to do. A parked elevator is now left alone between its periodic checks, for
+  longer still when nothing of it is loaded, and is woken when something happens to it. With about
+  3,000 elevators the tick went from about 350 to 56 microseconds.
+- **World saves spend a tenth of the time on elevators.** One that has not changed since the last save
+  is not written out afresh.
+- **Fire alarm panels are looked up once for all elevators**, not once for each of them.
+- **Moving cabins cost about a third less.** The checks that carry riders gave the same answers with a
+  dozen temporary objects per block, per passenger, per tick; they now make none.
+- **Controller and remote panel buttons are drawn in one batch**, as doors already were: 400 of them
+  take 0.19 ms of a frame instead of 0.48.
 
 - **The dev client and the dev dedicated server run from separate directories**, `run/client` and
   `run/server`, so both can be up at once from one checkout and the client can join the server.

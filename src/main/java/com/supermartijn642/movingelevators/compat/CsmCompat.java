@@ -2,6 +2,7 @@ package com.supermartijn642.movingelevators.compat;
 
 import com.micatechnologies.minecraft.csm.api.firealarm.CsmFireAlarmQuery;
 import com.micatechnologies.minecraft.csm.lifesafety.ItemFireAlarmLinker;
+import com.micatechnologies.minecraft.csm.lifesafety.TileEntityFireAlarmControlPanel;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
@@ -9,7 +10,7 @@ import net.minecraft.world.World;
 /**
  * The only place in this mod that names a City Super Mod type.
  * <p>
- * <b>Never reference this class except behind a {@code Loader.isModLoaded("csm")} check.</b> CSM is a
+ * <b>Never reference this class except behind a {@code MovingElevators.CSM_LOADED} check.</b> CSM is a
  * compile-only dependency: it is absent from the runtime classpath, so resolving this class without
  * CSM installed throws {@link NoClassDefFoundError}. Keeping every CSM name inside one class body is
  * what makes that safe -- the JVM does not resolve a class until something actually calls into it --
@@ -67,6 +68,11 @@ public class CsmCompat {
      */
     public static boolean isFireAlarmActiveAt(World level, BlockPos panelPos){
         return CsmFireAlarmQuery.getActiveFireAlarmPanels(level).contains(panelPos);
+    }
+
+    /** Whether the block at this position is a fire alarm panel, the only thing that can sound one. */
+    public static boolean isFireAlarmPanel(World level, BlockPos pos){
+        return level.getTileEntity(pos) instanceof TileEntityFireAlarmControlPanel;
     }
 
 }
