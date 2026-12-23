@@ -156,6 +156,22 @@ The 217 µs for S9 was not the usual state of that server: twelve panels were st
 reset, and still without these fixes, the copy no longer showed in a 30 s sample. S9 therefore matters
 during a real alarm, and a live comparison has to start from samples taken after the reset.
 
+**Live baseline to compare this release against** (ten samples of 28 s, 16,209 busy samples, no alarm,
+2 players, 312 controllers and 1,252 door blocks loaded, release 2026.12.06):
+
+| Where | ms/tick |
+|---|---|
+| Elevator tick handler, everything below included | 1.72 (1.31 to 2.40 between samples, standard deviation 0.29) |
+| ... `ElevatorGroup.update` | 1.34 |
+| ... `getCabinOccupancy` | 0.41 |
+| ... `updateComparatorFloor` | 0.065 |
+| Door blocks, all of it `readDoorwayPower` | 0.086 |
+
+These are the share of busy samples times the time the server is awake in each 50 ms. The table at the
+top of this round used the mean tick instead, which reads about a quarter low: by this method its 1,283 µs
+is also 1.72 ms. Do not compare one table with the other. Compare saves per save, since how often the
+server saves is changing.
+
 Still to do: a live profile with this release, to replace the estimates.
 
 ## Re-running
