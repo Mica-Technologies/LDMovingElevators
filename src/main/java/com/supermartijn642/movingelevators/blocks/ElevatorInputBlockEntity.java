@@ -94,6 +94,12 @@ public abstract class ElevatorInputBlockEntity extends CamoBlockEntity implement
         return this.hasGroup() ? this.getGroup() : null;
     }
 
+    /** Mica: drawn in the shared batch; see {@link ElevatorInputBlockEntityRenderer}. */
+    @Override
+    public boolean hasFastRenderer(){
+        return true;
+    }
+
     @Override
     protected NBTTagCompound writeData(){
         NBTTagCompound compound = super.writeData();

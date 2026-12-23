@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.culling.ICamera;
 import net.minecraft.client.renderer.tileentity.TileEntityRendererDispatcher;
+import net.minecraft.client.renderer.tileentity.TileEntitySpecialRenderer;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
 import net.minecraft.tileentity.TileEntity;
@@ -175,7 +176,18 @@ public class ElevatorGroupRenderer {
                     GlStateManager.translate(0, startPos.y - anchorPos.getY(), 0);
 
                     TileEntity entity = cage.blockEntities[x][y][z];
-                    TileEntityRendererDispatcher.instance.render(entity, partialTicks, -1);
+                    TileEntityRendererDispatcher dispatcher = TileEntityRendererDispatcher.instance;
+                    // Mica: a block with a fast renderer is drawn on its own here. The dispatcher is
+                    // already collecting its batch, which is drawn later and knows nothing of the
+                    // translation above, so in it these blocks stood still while the cabin moved and
+                    // then jumped a whole block.
+                    TileEntitySpecialRenderer<TileEntity> renderer = entity.hasFastRenderer() ? dispatcher.getRenderer(entity) : null;
+                    if(renderer != null){
+                        BlockPos pos = entity.getPos();
+                        renderer.render(entity, pos.getX() - TileEntityRendererDispatcher.staticPlayerX, pos.getY() - TileEntityRendererDispatcher.staticPlayerY,
+                            pos.getZ() - TileEntityRendererDispatcher.staticPlayerZ, partialTicks, -1, 1);
+                    }else
+                        dispatcher.render(entity, partialTicks, -1);
 
                     GlStateManager.popMatrix();
                 }

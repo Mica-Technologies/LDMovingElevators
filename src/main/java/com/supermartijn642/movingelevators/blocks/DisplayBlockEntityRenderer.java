@@ -10,6 +10,7 @@ import com.supermartijn642.movingelevators.elevator.ElevatorGroup;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.item.EnumDyeColor;
@@ -59,6 +60,10 @@ public class DisplayBlockEntityRenderer implements CustomBlockEntityRenderer<Dis
 
         ScreenUtils.bindTexture(TextureAtlases.getBlocks());
 
+        // Mica: without item lighting. It was left on with no normal of the display's own, so the panel
+        // was lit by whatever normal the last thing drawn had set: at its proper brightness with grey
+        // text, or nearly black with white text, depending on what else was in view.
+        GlStateManager.disableLighting();
         GlStateManager.pushMatrix();
 
         GlStateManager.translate(0.5, 0.5, 0.5);
@@ -143,6 +148,7 @@ public class DisplayBlockEntityRenderer implements CustomBlockEntityRenderer<Dis
         }
 
         GlStateManager.popMatrix();
+        GlStateManager.enableLighting();
     }
 
     private void drawOverlayPart(boolean transparent, int combinedLight, int combinedOverlay, EnumFacing facing, float x, float y, float width, float height, int tX, int tY, int tWidth, int tHeight){
@@ -170,6 +176,9 @@ public class DisplayBlockEntityRenderer implements CustomBlockEntityRenderer<Dis
         if(s == null)
             return;
         FontRenderer fontRenderer = ClientUtils.getFontRenderer();
+        // Mica: text takes its light from here and not from its vertices, which used to leave it with
+        // the light of whatever was drawn last.
+        OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, combinedLight & 0xFFFF, combinedLight >> 16 & 0xFFFF);
         GlStateManager.pushMatrix();
         GlStateManager.translate(0, 0.07, -0.005);
         GlStateManager.scale(-0.01f, -0.08f, 1);
