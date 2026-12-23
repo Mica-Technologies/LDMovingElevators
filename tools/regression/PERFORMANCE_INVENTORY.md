@@ -152,6 +152,10 @@ a periodic check has to run at a multiple of `QUIET_INTERVAL`, and a change to a
 has to go through `markChanged()` or `wake()`, or the save keeps the old value. The `commands` scenario
 checks one such change.
 
+The 217 µs for S9 was not the usual state of that server: twelve panels were stuck in alarm. With those
+reset, and still without these fixes, the copy no longer showed in a 30 s sample. S9 therefore matters
+during a real alarm, and a live comparison has to start from samples taken after the reset.
+
 Still to do: a live profile with this release, to replace the estimates.
 
 ## Re-running
