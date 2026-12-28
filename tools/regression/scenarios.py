@@ -464,6 +464,57 @@ def close_stops(game):
     return checks
 
 
+def settled_doors(game):
+    """Doors that have long had nothing to do must still notice everything that concerns them: their
+    car arriving, and their elevator being taken out, rebuilt, or replaced by another one."""
+    x, z, low, high = -300, 300, 100, 106
+    box = ((-306, low - 3, 290), (-294, high + 6, 304))
+    game.teleport(x + 0.5, high + 8, z - 12.5, fly=True)
+    game.wait_rendered(x, z, radius=32)
+    game.fill("minecraft:air", *box)
+    checks = []
+    if district(game, x, z, 1, 6, (low, high), "doors double") is None:
+        return [Check("settled.built", False)]
+    cells = {y: [(cx, cy, z - 4) for cx in range(x - 2, x + 3) for cy in (y, y + 1)
+                 if game.block_id(cx, cy, z - 4) == "movingelevators:elevator_door_block"] for y in (low, high)}
+    checks.append(Check("settled.doorways_whole", all(len(c) == 4 for c in cells.values()), str(cells)))
+    doors = lambda y, field: [game.te(*cell).get(field) for cell in cells[y]]
+    bound = lambda y, cz: all(b == cz for b in doors(y, "controllerZ"))
+
+    def ride(name, y, other, cz):
+        """Lets the doors settle, sends the car to y, and expects that landing's doors and no others."""
+        game.wait_ticks(300)
+        before = doors(low, "open") + doors(high, "open")
+        checks.append(Check("settled.%s.shut_before" % name, not any(before), str(before)))
+        game.cmd("setblock %d %d %d minecraft:redstone_block" % (x, y, cz + 1))
+        opened, secs = game.poll(lambda: all(doors(y, "open")), 20)
+        checks.append(Check("settled.%s.doors_open_on_arrival" % name, opened, "%.1fs" % secs))
+        checks.append(Check("settled.%s.other_landing_stays_shut" % name, not any(doors(other, "open"))))
+        game.cmd("setblock %d %d %d minecraft:air" % (x, y, cz + 1))
+        closed, secs = game.poll(lambda: not any(doors(y, "open")), DOOR_HOLD_SECONDS + 4)
+        checks.append(Check("settled.%s.doors_close_again" % name, closed, "%.1fs" % secs))
+
+    ride("first_trip", high, low, z)
+
+    for y in (low, high):
+        game.cmd("setblock %d %d %d minecraft:air" % (x, y, z))
+    game.wait_ticks(300)
+    game.cmd("elevator install %d %d north %d %d size 3 3 3 doors none" % (x, z, low, high))
+    ride("rebuilt", low, high, z)
+
+    # Another elevator with its cabin in the same place, but its controllers one block further back.
+    for y in (low, high):
+        game.cmd("setblock %d %d %d minecraft:air" % (x, y, z))
+    game.wait_ticks(300)
+    reply = game.cmd("elevator install %d %d north %d %d size 3 3 3 offset 0 1 -1 doors none" % (x, z + 1, low, high))
+    checks.append(Check("settled.replacement_installed", bool(reply.get("succeeded")), str(reply)[:160]))
+    moved, secs = game.poll(lambda: bound(low, z + 1) and bound(high, z + 1), 4)
+    checks.append(Check("settled.doors_adopt_the_replacement", moved, "%.1fs" % secs))
+    ride("replaced", high, low, z + 1)
+    game.fill("minecraft:air", *box)
+    return checks
+
+
 def reply_text(reply):
     return "\n".join(reply.get("output", []) or [reply.get("error", "")])
 
@@ -755,5 +806,5 @@ def city_moving(game):
 
 
 ORDER = [adoption, idle, hall_call_and_doors, obstruction, redstone, rides, fire_recall_blocked,
-         screenshots, moving_cabin_render, performance, panel_performance, close_stops, commands, cabin_fast_render,
+         screenshots, moving_cabin_render, performance, panel_performance, close_stops, settled_doors, commands, cabin_fast_render,
          city, city_no_doors, city_cabins, city_moving]

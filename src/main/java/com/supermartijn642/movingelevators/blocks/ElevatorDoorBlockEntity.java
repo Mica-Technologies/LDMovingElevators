@@ -231,6 +231,12 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
             return;
         }
 
+        if(this.isIdle())
+            return;
+        // Read before anything else is, so whatever happens from here on has the door look again.
+        ElevatorGroupCapability doors = this.capability();
+        int doorVersion = doors == null ? 0 : doors.getDoorVersion();
+
         // Retried whenever the binding does not describe where this door is actually standing, not
         // only when there is no binding at all. Three ways it can stop describing it: the landing's
         // controller is broken and rebuilt, so the binding names no elevator any more and getGroup()
@@ -269,6 +275,7 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
         }
 
         int floorLevel = this.landingFloorLevel;
+        boolean requestPending = false;
         // group.isCabinAt(floorLevel), with the floor's index taken from the cache.
         boolean cabinHere = group != null && !group.isMoving() && this.landingFloorIndex != -1
             && this.landingFloorIndex == group.getCabinFloorNumber();
@@ -297,6 +304,7 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
                 // called the car is walking to it rather than standing at the doors.
                 this.openTicks = Math.max(MovingElevatorsConfig.doorAutoCloseTicks.get(), group.getDoorHoldTicks(floorLevel));
             }
+            requestPending = openRequest > this.lastOpenRequest;
         }
 
         // The cabin leaving shuts the doors immediately -- they must never be left open on a shaft.
@@ -314,6 +322,36 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
             shouldBeOpen = true;
         }
         this.setOpen(shouldBeOpen);
+
+        // An open request still waiting for the cabin keeps the door looking, since the cabin can turn
+        // out to be here without anything announcing it. So does a binding due to be checked again.
+        this.idle = doors != null && !this.powerStale && this.openTicks == 0 && !requestPending && !this.adoptionMayHaveChanged(group);
+        this.idleDoorVersion = doorVersion;
+    }
+
+    /**
+     * Mica: whether nothing can have changed since this door last found it had nothing to do, which is
+     * nearly every door on nearly every tick. Such a door is shut, or held open by redstone, and stays
+     * so until its elevator asks something of it, the elevators themselves change, or its power has to
+     * be read again.
+     * <p>
+     * Deliberately touches nothing of the elevator: see {@link ElevatorGroupCapability#getDoorVersion()}.
+     * Anything of the door's own that {@link #update()} depends on has to clear {@link #idle} when it
+     * is changed from outside of it.
+     */
+    private boolean isIdle(){
+        return this.idle && this.capabilityWorld == this.world && this.capability.getDoorVersion() == this.idleDoorVersion
+            && this.world.getTotalWorldTime() - this.powerReadAt < POWER_REFRESH_INTERVAL;
+    }
+
+    /** Server only, never saved: see {@link #isIdle()}. */
+    private boolean idle;
+    private int idleDoorVersion;
+
+    @Override
+    public void setValues(BlockPos controllerPos, net.minecraft.util.EnumFacing controllerFacing){
+        this.idle = false;
+        super.setValues(controllerPos, controllerFacing);
     }
 
     /**
@@ -341,6 +379,7 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
     /** Marks the cached power as needing a re-read; called when a neighbour of the doorway changes. */
     void markPowerStale(){
         this.powerStale = true;
+        this.idle = false;
     }
 
     /**
@@ -477,6 +516,9 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
     }
 
     private void acceptDoorwayPower(boolean powered, long readAt){
+        // One block of a doorway reads the power for all of them, so the others have to be told. Even
+        // when it is unchanged: it is also how often a door notices a different configured link range.
+        this.idle = false;
         this.doorwayPowered = powered;
         this.powerStale = false;
         this.powerEverRead = true;
@@ -702,6 +744,7 @@ public class ElevatorDoorBlockEntity extends RemoteBoundBlockEntity implements T
     @Override
     protected void readData(NBTTagCompound compound){
         super.readData(compound);
+        this.idle = false;
         this.openTicks = compound.getInteger("openTicks");
         this.top = compound.getBoolean("top");
         this.open = compound.getBoolean("open");

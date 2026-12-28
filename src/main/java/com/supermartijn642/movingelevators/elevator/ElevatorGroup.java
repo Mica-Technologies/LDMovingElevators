@@ -734,8 +734,21 @@ public class ElevatorGroup {
      * an open door onto an empty shaft would be both wrong and lethal.
      */
     public void requestDoorOpen(int yLevel){
-        if(this.level != null)
+        if(this.level != null){
             this.doorOpenRequests.put(yLevel, this.level.getTotalWorldTime());
+            this.wakeDoors();
+        }
+    }
+
+    /**
+     * Mica: idle doors do not look at their elevator until told something happened, so anything new
+     * that a closed or powered-open door has to react to must come through here. See
+     * {@link ElevatorGroupCapability#getDoorVersion()}.
+     */
+    private void wakeDoors(){
+        ElevatorGroupCapability capability = ElevatorGroupCapability.get(this.level);
+        if(capability != null)
+            capability.doorsMayReact();
     }
 
     /**
@@ -814,8 +827,10 @@ public class ElevatorGroup {
     }
 
     public void requestDoorClose(int yLevel){
-        if(this.level != null)
+        if(this.level != null){
             this.doorCloseRequests.put(yLevel, this.level.getTotalWorldTime());
+            this.wakeDoors();
+        }
         // Closing the doors ends the long hold a bank dispatch put on this landing. Whoever is
         // aboard has said they are ready, and not having to wait out the full fifteen seconds is
         // the entire reason the button exists.

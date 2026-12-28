@@ -174,6 +174,34 @@ public class ElevatorGroupCapability {
     /** @see #geometryVersion */
     void geometryChanged(){
         this.geometryVersion++;
+        this.doorsMayReact();
+    }
+
+    /**
+     * Mica: bumped whenever anything happens to any elevator that a door standing idle could have to
+     * react to: its doors are asked to open or close, its floors or cabin change, or it comes, goes or
+     * is replaced. An idle door compares this one number and is done, without reaching for its
+     * elevator, which it used to do several times over on every tick.
+     * <p>
+     * One number for the whole dimension rather than one an elevator, since that would have to be
+     * fetched just the same. The price is that each such event has every loaded door look once.
+     */
+    private int doorVersion;
+
+    /** @see #doorVersion */
+    public int getDoorVersion(){
+        return this.doorVersion;
+    }
+
+    /** @see #doorVersion */
+    void doorsMayReact(){
+        this.doorVersion++;
+    }
+
+    /** The groups themselves changed: see {@link #version}. */
+    private void groupsChanged(){
+        this.version++;
+        this.doorsMayReact();
     }
 
     /**
@@ -244,7 +272,7 @@ public class ElevatorGroupCapability {
         // though, not only the group's layout version: a door whose own controller had not joined yet
         // cached no group at all, and has no layout version to watch.
         if(group.add(controller))
-            this.version++;
+            this.groupsChanged();
     }
 
     public void remove(ControllerBlockEntity controller){
@@ -349,8 +377,8 @@ public class ElevatorGroupCapability {
     private void removeGroup(ElevatorGroupPosition pos){
         ElevatorGroup group = this.groups.remove(pos);
         this.tickList = null;
-        this.version++;
-        this.geometryVersion++;
+        this.groupsChanged();
+        this.geometryChanged();
         if(group != null){
             this.groupsPerChunk.remove(pos.chunkPos(), group);
             if(!this.level.isRemote)
@@ -405,8 +433,8 @@ public class ElevatorGroupCapability {
     public void read(NBTTagCompound compound){
         this.groups.clear();
         this.tickList = null;
-        this.version++;
-        this.geometryVersion++;
+        this.groupsChanged();
+        this.geometryChanged();
         // groupsPerChunk is an index over groups, and readGroup() repopulates both -- so it has to
         // be cleared alongside. Leaving it would strand the old ElevatorGroup objects in the index
         // (they are deduped by identity, so the new instances do not displace them). A stranded
@@ -441,8 +469,8 @@ public class ElevatorGroupCapability {
             group.carryRidersFrom(previous);
             this.groups.put(pos, group);
             this.tickList = null;
-            this.version++;
-            this.geometryVersion++;
+            this.groupsChanged();
+            this.geometryChanged();
             // The multimap has no idea it is holding a replaced group: ElevatorGroup does not define
             // equality, so every read is a distinct object and putting one in is an addition, not an
             // overwrite. Left alone, a client accumulated one dead group per sync packet for the life

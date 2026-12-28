@@ -39,6 +39,7 @@ writes a `diff_*.png` beside each of the later run's screenshots, changed pixels
 | `screenshots` | fixed views of every renderer, for diffing |
 | `performance` | a 1,140-door district: server door ticking, tick time, client frame work (medians of three) |
 | `close_stops` | stops three blocks apart with a 3-high cabin: a taller cabin is refused, each landing's call panel and indicator serve their own landing, and the lower doorway opens top and bottom |
+| `settled_doors` | doors that have had nothing to do for 15 s still open for their car, and follow their elevator when it is rebuilt or replaced |
 | `commands` | `/elevator`: the heights `install` gives and `level`, requests refused before anything is placed, `set controls`, `recall`, and that a changed elevator reaches the world save |
 | `cabin_fast_render` | three pictures of a door and a remote panel riding in a cabin. Look at them: both must stand on the cabin's floor |
 | `city` | 100 idle elevators of four floors with doorways, built by `/elevator install`: server tick, door and controller ticking (medians of three), section profile and a CPU sample |

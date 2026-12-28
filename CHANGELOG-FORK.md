@@ -695,6 +695,10 @@ Based on upstream **Moving Elevators 1.4.12**.
   chunks, to find nothing to do. A parked elevator is now left alone between its periodic checks, for
   longer still when nothing of it is loaded, and is woken when something happens to it. With about
   3,000 elevators the tick went from about 350 to 56 microseconds.
+- **Idle elevator doors cost about half as much**, measured on 1,632 of them in a test world. After the change above, a live city server spent
+  more on its idle doors than before, about 0.5 ms of every tick. A door with nothing to do no longer
+  looks at its elevator at all. It looks again when some elevator asks its doors to open or close, is
+  built, changed or removed, or when the doorway's redstone changes.
 - **World saves spend a tenth of the time on elevators.** One that has not changed since the last save
   is not written out afresh.
 - **Fire alarm panels are looked up once for all elevators**, not once for each of them.

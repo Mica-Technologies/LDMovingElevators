@@ -172,7 +172,34 @@ top of this round used the mean tick instead, which reads about a quarter low: b
 is also 1.72 ms. Do not compare one table with the other. Compare saves per save, since how often the
 server saves is changing.
 
-Still to do: a live profile with this release, to replace the estimates.
+## Third round, 2026-12-28
+
+The live samples of release 2026.12.23 (10 rounds of 28 s, 2 players, same method as the baseline
+above): the elevator tick handler went from 1.72 to 0.24 ms/tick, but **door blocks went from about 0.09
+to about 0.49**, or from about 0.07 to 0.33 us a door, with about 1,500 loaded. Nearly all of it was in
+`ElevatorDoorBlockEntity.update` itself, which that release had not changed.
+
+| ID | What | Before | After |
+|---|---|---|---|
+| S10 | A door with nothing to do returns after comparing one number, `ElevatorGroupCapability.getDoorVersion()`, and never reaches for its elevator | about 85 us/tick for 1,632 doors | about 42 |
+
+Medians of 16 or 17 periods of 40 ticks each, old and new behaviour taking turns in one session of the
+`city` scene, with 128 MB of other memory walked every tick to empty the processor's caches. The cost
+of the timer, 23.5 ns a door, is taken off.
+
+The `city` scenario's own door figure does not show it (202 us before, 199 after): timing each block
+entity costs the profiler more than an idle door does.
+
+**Why the doors got slower on the live server is not proven.** The obvious explanation is that the
+elevators' memory used to be kept in cache by the handler visiting each of them every tick. A third mode
+that did so again, with the old door code, took 80 us: too little difference to show it. The server had
+also only been up for a few minutes when it was sampled.
+
+**What S10 asks of new code:** anything a shut door has to react to must bump `doorVersion`, and
+anything of the door's own that `update` reads and something else changes must clear `idle`. The
+`settled_doors` scenario checks the known cases.
+
+Still to do: live samples with this release, from a server that has been up for a while.
 
 ## Re-running
 
